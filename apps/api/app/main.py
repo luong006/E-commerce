@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.session import check_database_connection
 from app.blindbox.router import router as blindbox_router
+from app.auction.router import router as auction_router
 
 
 app = FastAPI(
@@ -53,3 +54,4 @@ def api_root() -> dict[str, str]:
 
 
 app.include_router(blindbox_router)
+app.include_router(auction_router)

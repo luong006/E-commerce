@@ -36,6 +36,7 @@ Last checked: **2026-12-03**.
 | Database validation | PostgreSQL: migration applied successfully; `alembic check` reports no new upgrade operations; 34 business tables plus `alembic_version` exist; roles are `ADMIN`, `MODERATOR`, `SHOP_OPERATOR`; 54 foreign keys, 32 unique constraints, 39 check constraints, and 70 indexes observed |
 | Database contract test | SQLite in-memory contract suite passes 5/5 tests covering table inventory and critical XOR inventory/payment constraints |
 | Blindbox MVP test | Catalog/cart/checkout/payment vertical slice passes 2/2 tests; combined database and MVP suite passes 7/7 tests |
+| Auction MVP test | Auction browse/detail, minimum-bid validation and idempotent bid acceptance pass 3/3 tests; combined suite passes 12/12 tests |
 | Demo seed | Idempotent script adds 2 demo Blindboxes and 2 demo auction listings/sessions; full database, Blindbox and seed suite passes 9/9 tests |
 | Render Free Postgres | Created at `hype2hand-db` in Singapore; Free plan expires on 2027-01-02 and has no backups. Migration `0001_h2h_initial` is applied; `/health/ready` has been verified with `database: ok` |
 | Static validation | PostgreSQL migration lifecycle and database metadata comparison passed; continue vertical-slice and concurrency tests before commerce implementation |
