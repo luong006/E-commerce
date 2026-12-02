@@ -1,0 +1,38 @@
+# Course materials, source documents, and generated text extractions
+/tai-lieu/
+
+# Local-only workspace configuration and generated conversion state
+/.doc2md.json
+/.vscode/
+/.github/copilot-instructions.md
+
+# Local skill packages are not application source
+/skill/
+
+# JavaScript build output and dependencies
+/node_modules/
+/.next/
+/out/
+/dist/
+/build/
+/coverage/
+
+# Python environments, bytecode, and test/lint caches
+/.venv/
+/venv/
+__pycache__/
+*.py[cod]
+/.pytest_cache/
+/.mypy_cache/
+/.ruff_cache/
+
+# Local secrets (commit an .env.example with placeholders if needed)
+.env
+.env.*
+!.env.example
+
+# OS/editor temporary files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
