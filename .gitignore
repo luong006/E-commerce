@@ -19,6 +19,9 @@ build/
 coverage/
 .turbo/
 *.tsbuildinfo
+*.db
+*.sqlite
+*.sqlite3
 
 # Python environments, bytecode, and test/lint caches
 .venv/

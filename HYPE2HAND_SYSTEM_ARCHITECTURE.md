@@ -6,6 +6,8 @@ This document defines an MVP architecture for the Part 3.2 working e-commerce pr
 
 The standalone workflow diagrams are maintained in [HYPE2HAND_USER_FLOWS_FINAL.md](HYPE2HAND_USER_FLOWS_FINAL.md) to keep business flows distinct from this system architecture document.
 
+The proposed relational schema, ER diagrams, constraints, and transaction boundaries are maintained separately in [HYPE2HAND_DATABASE_ERD.md](HYPE2HAND_DATABASE_ERD.md). That ERD is a design document; no database models or migrations have been implemented yet.
+
 ### Business areas
 
 | Area | Transaction | Business model | Inventory and fulfillment owner |

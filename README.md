@@ -8,6 +8,7 @@ Hype2Hand has two product areas: a B2C Blindbox shop operated by Hype2Hand and a
 - `apps/api`: FastAPI backend, intended for Render.
 - `HYPE2HAND_SYSTEM_ARCHITECTURE.md`: system components, module boundaries, and deployment architecture.
 - `HYPE2HAND_USER_FLOWS_FINAL.md`: user-flow diagrams for buyers, shop operations, C2C sellers, and administrators.
+- `HYPE2HAND_DATABASE_ERD.md`: proposed relational data model, constraints, and transaction rules; not yet implemented.
 - `PROJECT_PROGRESS.md`: current decisions, blockers, and milestones.
 - `tai-lieu/`: local course materials; excluded from Git.
 

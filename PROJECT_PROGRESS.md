@@ -20,24 +20,27 @@ The current coursework scope is **Part 3.2: a functioning e-commerce presence** 
 
 ## Repository Snapshot
 
-Last checked: **2026-12-02**.
+Last checked: **2026-12-03**.
 
 | Item | Observed state |
 |---|---|
 | Local Git repository | Exists at the workspace root |
-| Branch and initial commit | Branch `main`; commit `6c157f7` (`Initial commit`) |
+| Branch and latest push | Branch `main`; commit `6eadc36` (`đẩy các file cânf thiết setup`) |
 | Git remote | `origin` points to `https://github.com/luong006/E-commerce.git` |
-| GitHub sync | `origin/main` is still at the initial commit; current starter/docs changes are local and unpushed |
-| GitHub Desktop | Installed (`github-desktop` command available); use it to review, commit, and push local changes |
+| GitHub sync | `HEAD` and `origin/main` both point to `6eadc36`; starter files are pushed |
+| GitHub Desktop | Installed (`github-desktop` command available); use it for subsequent review, commit, and push |
 | Node.js/npm | Not installed; frontend dependencies and Next.js build have not been run |
-| Python | Python 3.14.10 available; `python3 -m pip` is absent, and FastAPI/Uvicorn have not been installed |
-| Application source | Starter exists in `apps/web` (Next.js) and `apps/api` (FastAPI health endpoint); commerce workflows are not implemented yet |
-| Static validation | Passed: Python syntax compiles and frontend package/TypeScript JSON parses; runtime tests/build remain blocked by missing dependencies |
+| Python | Python 3.14.10 available; FastAPI, SQLAlchemy, Alembic and psycopg installed in the ignored `apps/api/.venv`; system Python still has no pip |
+| Application source | Next.js starter exists; FastAPI health API exists; SQLAlchemy mappings currently define 34 tables; commerce services are not implemented yet |
+| Database ERD/schema | Logical ERD is in `HYPE2HAND_DATABASE_ERD.md`; model metadata creates schema in ephemeral SQLite; Alembic initial revision is being finalized |
+| Database validation | SQLite `create_all` passed; migration `upgrade → downgrade → upgrade` passed before the latest winner-FK normalization. Current autogenerate hit a missing `ForeignKeyConstraint` import; rerun required |
+| Render Free Postgres | Selected for demo: 1 GB, expires after 30 days, and no backups. Do not treat as durable/production storage; export before expiry |
+| Static validation | Python syntax and PostgreSQL offline DDL have been checked; rerun full migration lifecycle after the current import/revision issue is fixed |
 | README | Created for stable project overview and run/deploy commands; keep changing status and handoff notes in this file |
-| Vercel | User reports the project is connected to the repository; deployment/build status has not been verified here |
-| Render | Project exists but currently has no services; backend cannot deploy until `apps/api` is pushed to GitHub and a Web Service is created |
+| Vercel | User reports the project is connected to GitHub; checked public URL returned 404, so confirm production domain and deployment logs |
+| Render | Web Service at `https://e-commerce-7l62.onrender.com`; verified `/health` returns HTTP 200 with `{"status":"ok","service":"hype2hand-api"}` on 2026-12-03. Root `/` returns 404 because no root route is defined; expected for the current API starter |
 
-The initial commit tracks `.gitattributes`, `.gitignore`, `HYPE2HAND_SYSTEM_ARCHITECTURE.md`, and `PROJECT_PROGRESS.md`. The current local changes include the web/API starter, README, user-flow diagrams, and updates to architecture/progress/ignore files. They are not yet committed or pushed. Inspect `git status --short --branch` before staging; course files under `tai-lieu/` remain ignored.
+Commit `6eadc36` pushed the web/API starter and project documents. The backend paths present in that commit are `apps/api/app/main.py` and `apps/api/requirements.txt`; there is no root-level `api/` folder. Course files under `tai-lieu/` remain ignored. Inspect `git status --short --branch` before any further staging.
 
 ## Decisions and Proposals
 
@@ -48,7 +51,7 @@ The initial commit tracks `.gitattributes`, `.gitignore`, `HYPE2HAND_SYSTEM_ARCH
 | Backend | Agreed direction | Python with FastAPI |
 | Hosting | Agreed direction | Frontend on Vercel; backend on Render; deploy from GitHub after connecting the repository |
 | Backend shape | Proposal | One modular FastAPI service for MVP; do not split into microservices without a measured need |
-| Data/media | Proposal/open | PostgreSQL for business state; separate object storage for product/listing images; provider not selected |
+| Data/media | Partially decided | Render Free PostgreSQL for coursework/demo; object storage provider still open |
 | Payments | Open | Clearly labelled simulation is the MVP recommendation; sandbox/live payment is not selected |
 | Auction policy | Open | Payment deadline, minimum bid, anti-sniping, cancellation, unpaid-winner handling, appeal, and second-chance rules need project-owner approval |
 | Blindbox policy | Open | SKU-level randomness/duplicate disclosure, stock reservation, cancellation, returns, and refunds need explicit rules |
@@ -58,6 +61,8 @@ The initial commit tracks `.gitattributes`, `.gitignore`, `HYPE2HAND_SYSTEM_ARCH
 
 - [System architecture](HYPE2HAND_SYSTEM_ARCHITECTURE.md): components, module boundaries, deployment topology, and transaction-state rules.
 - [Final user-flow diagrams](HYPE2HAND_USER_FLOWS_FINAL.md): Blindbox buyer/operator/admin, Buyer-to-C2C-Seller onboarding, auction buyer/seller/admin, and shared UI/fulfillment.
+- [Database ERD](HYPE2HAND_DATABASE_ERD.md): source design for tables, relationships, constraints, indexes, and transaction boundaries.
+- Database implementation is in progress under `apps/api/app/db/` and `apps/api/alembic/`; do not run it against Render until the initial revision passes the migration tests.
 - Course sources are under `tai-lieu/`; the whole folder is ignored by Git.
 - `.gitignore` also excludes local skill/workspace configuration, secrets, and common build/cache folders. Verify new rules with `git check-ignore`; ignore rules do not remove files already committed.
 
@@ -65,13 +70,14 @@ The initial commit tracks `.gitattributes`, `.gitignore`, `HYPE2HAND_SYSTEM_ARCH
 
 1. **Install prerequisites:** on EndeavourOS, install Node.js/npm and Python pip with the OS package manager (for example: `sudo pacman -S nodejs npm python-pip`). This needs the user's administrator authorization; do not run it through the assistant. Open a new terminal and confirm `node --version`, `npm --version`, and `python3 -m pip --version`.
 2. **Run local checks:** in `apps/web`, run `npm install`, `npm run build`, then `npm run dev`. In `apps/api`, create/activate `.venv`, install `requirements.txt`, run `uvicorn app.main:app --reload --port 8000`, and verify `/health` and `/docs`.
-3. **Commit/push GitHub:** repository already exists at `origin`; open it in GitHub Desktop, review all changes, commit the source/docs, then push to `main`. Do not add `tai-lieu/`, secrets, or local environment files.
-4. **Finish Vercel configuration:** verify Root Directory is `apps/web`; after Render exists, set `NEXT_PUBLIC_API_BASE_URL` to the Render API URL and redeploy.
-5. **Create Render service:** from the Render project choose **New → Web Service**, connect `luong006/E-commerce`, branch `main`, Root Directory `apps/api`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, and `CORS_ORIGINS` to the Vercel origin.
-6. **Verify deployment:** test Vercel homepage, Render `/health`, browser-to-API CORS, preview deployment, and push-triggered redeployment. Record URLs and evidence here.
-7. **Continue MVP flows:** prioritize Blindbox browse/cart/checkout simulation, C2C seller onboarding/listing, auction bid/result/payment states, and role-based operator/admin screens.
+3. **Finish database migrations:** fix the missing auction `ForeignKeyConstraint` import, regenerate the initial Alembic revision, then test upgrade/downgrade/re-upgrade and PostgreSQL offline SQL.
+4. **Create Render Free Postgres:** use the same region as the API. Put its Internal Database URL in the Render Web Service `DATABASE_URL` secret. Free DB is 1 GB, expires after 30 days, and has no backups.
+5. **Apply schema safely:** use the Render External Database URL from the local ignored `.env` to run `alembic upgrade head`; never commit or paste the connection URL into chat. Verify `/health/ready` returns 200.
+6. **Finish Vercel configuration:** verify Root Directory is `apps/web`; set `NEXT_PUBLIC_API_BASE_URL` to `https://e-commerce-7l62.onrender.com`, and redeploy.
+7. **Verify end-to-end:** test Vercel homepage, Render `/health`, `/health/ready`, and browser-to-API CORS. Record verified URLs and deployment commits here.
+8. **Continue MVP flows:** prioritize Blindbox browse/cart/checkout simulation, C2C seller onboarding/listing, auction bid/result/payment states, and role-based operator/admin screens.
 
-The code roots now exist. It is reasonable to publish the repository next, but first install the local runtimes and run the actual build/API checks. Hosting can be configured after the source roots pass those checks; account authorization in GitHub Desktop/Vercel/Render must be supplied by the user.
+The repository is already published and Render `/health` is responding. Database models and migration setup are being implemented locally; Render Postgres has not been provisioned and `/health/ready` is not expected to pass until `DATABASE_URL` is set and migrations are applied. Free Postgres is temporary (30 days, 1 GB, no backups), so maintain an external export plan. Dashboard credentials remain with the user.
 
 ## Coursework MVP Scope
 

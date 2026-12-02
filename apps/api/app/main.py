@@ -1,7 +1,10 @@
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.db.session import check_database_connection
 
 
 app = FastAPI(
@@ -28,6 +31,15 @@ app.add_middleware(
 @app.get("/health", tags=["health"])
 def health_check() -> dict[str, str]:
     return {"status": "ok", "service": "hype2hand-api"}
+
+
+@app.get("/health/ready", tags=["health"])
+def readiness_check() -> dict[str, str]:
+    try:
+        check_database_connection()
+    except (RuntimeError, SQLAlchemyError) as error:
+        raise HTTPException(status_code=503, detail="database is not ready") from error
+    return {"status": "ready", "service": "hype2hand-api", "database": "ok"}
 
 
 @app.get("/api/v1", tags=["meta"])
