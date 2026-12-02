@@ -1,163 +1,113 @@
-# Hype2Hand - Project Progress
+# Hype2Hand - Project Handoff and Progress
 
-## Project Overview
+## Why This File Exists
 
-Hype2Hand is an e-commerce website with two primary business areas:
+Use this file to understand **what is true now, what has been decided, what remains, and what to do next** when continuing the project. Update it when project state changes.
 
-1. **Blindbox shop:** sealed, brand-packaged Blindbox sold by Hype2Hand to consumers (B2C), using the E-tailer business model.
-2. **Second-hand auction marketplace:** users list and bid on pre-owned goods (C2C), using the Market Creator business model.
+This is not the project README:
 
-The current coursework responsibility is **Part 3.2 (working e-commerce presence)** and **Part 3.3 (payment, security, and information policies)**. The expected deliverable includes a functional web presence and UI/UX flows, not only a written proposal.
+- `PROJECT_PROGRESS.md` is a working handoff/status record. It may change often and records open questions, blockers, milestones, and next actions.
+- `README.md` is for the repository's stable overview and commands for installing, running, testing, and deploying the application. It has now been created; do not use it as a substitute for this progress file.
 
-## Current Status
+## Start Here
 
-| Area | Status | Notes |
+Hype2Hand is an e-commerce website with two separate business lines:
+
+1. **Blindbox shop:** Hype2Hand sells sealed, brand-packaged Blindbox directly to consumers (B2C; E-tailer). Hype2Hand owns stock, packs, and ships these orders.
+2. **Second-hand auctions:** users list and bid on pre-owned goods (C2C; Market Creator). The individual seller owns and ships the item.
+
+The current coursework scope is **Part 3.2: a functioning e-commerce presence** and **Part 3.3: payment, security, and information policies**. The project needs both working user journeys and the written/report evidence for them.
+
+## Repository Snapshot
+
+Last checked: **2026-12-02**.
+
+| Item | Observed state |
+|---|---|
+| Local Git repository | Exists at the workspace root |
+| Branch and initial commit | Branch `main`; commit `6c157f7` (`Initial commit`) |
+| Git remote | `origin` points to `https://github.com/luong006/E-commerce.git` |
+| GitHub sync | `origin/main` is still at the initial commit; current starter/docs changes are local and unpushed |
+| GitHub Desktop | Installed (`github-desktop` command available); use it to review, commit, and push local changes |
+| Node.js/npm | Not installed; frontend dependencies and Next.js build have not been run |
+| Python | Python 3.14.10 available; `python3 -m pip` is absent, and FastAPI/Uvicorn have not been installed |
+| Application source | Starter exists in `apps/web` (Next.js) and `apps/api` (FastAPI health endpoint); commerce workflows are not implemented yet |
+| Static validation | Passed: Python syntax compiles and frontend package/TypeScript JSON parses; runtime tests/build remain blocked by missing dependencies |
+| README | Created for stable project overview and run/deploy commands; keep changing status and handoff notes in this file |
+| Vercel | User reports the project is connected to the repository; deployment/build status has not been verified here |
+| Render | Project exists but currently has no services; backend cannot deploy until `apps/api` is pushed to GitHub and a Web Service is created |
+
+The initial commit tracks `.gitattributes`, `.gitignore`, `HYPE2HAND_SYSTEM_ARCHITECTURE.md`, and `PROJECT_PROGRESS.md`. The current local changes include the web/API starter, README, user-flow diagrams, and updates to architecture/progress/ignore files. They are not yet committed or pushed. Inspect `git status --short --branch` before staging; course files under `tai-lieu/` remain ignored.
+
+## Decisions and Proposals
+
+| Topic | Status | Current understanding |
 |---|---|---|
-| Business scope | Agreed | Blindbox B2C/E-tailer and second-hand auctions C2C/Market Creator |
-| Hosting direction | Proposed | Vercel for frontend and Render for backend; GitHub push should trigger deployment after repository integration |
-| Frontend stack | Proposed | React with Next.js, JavaScript/TypeScript, Node.js toolchain, CSS and purposeful animation |
-| Backend stack | Proposed | Python with FastAPI |
-| User flows | Drafted | Blindbox purchase, auction bidding, second-hand listing, Seller Hub, and moderation |
-| UI/UX feature scope | Drafted | Adapt familiar commerce patterns; do not copy proprietary code, branding, or exact interface design |
-| System architecture | Drafted in detail | See `HYPE2HAND_SYSTEM_ARCHITECTURE.md`; modular monolith proposal with six role/business journeys and explicit order/payment states |
-| Payment approach | Open | Simulated checkout or payment-provider sandbox has not been selected |
-| Application code | Not started | No application source or Git repository was present in the workspace at last check |
-| Deployment | Not started | Requires GitHub repository and Vercel/Render service configuration |
+| Business scope | Confirmed | Blindbox B2C/E-tailer plus second-hand auction C2C/Market Creator |
+| Frontend | Agreed direction | React with Next.js; TypeScript is the proposed default; Node.js/npm are the build/runtime tools |
+| Backend | Agreed direction | Python with FastAPI |
+| Hosting | Agreed direction | Frontend on Vercel; backend on Render; deploy from GitHub after connecting the repository |
+| Backend shape | Proposal | One modular FastAPI service for MVP; do not split into microservices without a measured need |
+| Data/media | Proposal/open | PostgreSQL for business state; separate object storage for product/listing images; provider not selected |
+| Payments | Open | Clearly labelled simulation is the MVP recommendation; sandbox/live payment is not selected |
+| Auction policy | Open | Payment deadline, minimum bid, anti-sniping, cancellation, unpaid-winner handling, appeal, and second-chance rules need project-owner approval |
+| Blindbox policy | Open | SKU-level randomness/duplicate disclosure, stock reservation, cancellation, returns, and refunds need explicit rules |
+| Seller onboarding | Proposed | Buyer keeps their account and gains C2C seller capability after completing an onboarding checklist; verification/review may be simulated for coursework |
 
-## Proposed System Outline
+## Existing Project Documents
 
-```mermaid
-flowchart LR
-    User[Customer or seller] --> FE[Next.js web app on Vercel]
-    FE --> API[Python FastAPI on Render]
-    API --> DB[(PostgreSQL)]
-    API --> Media[Product image storage]
-    API -. checkout simulation or sandbox .-> Payment[Payment provider]
-    Admin[Hype2Hand moderator] --> FE
-```
+- [System architecture](HYPE2HAND_SYSTEM_ARCHITECTURE.md): components, module boundaries, deployment topology, and transaction-state rules.
+- [Final user-flow diagrams](HYPE2HAND_USER_FLOWS_FINAL.md): Blindbox buyer/operator/admin, Buyer-to-C2C-Seller onboarding, auction buyer/seller/admin, and shared UI/fulfillment.
+- Course sources are under `tai-lieu/`; the whole folder is ignored by Git.
+- `.gitignore` also excludes local skill/workspace configuration, secrets, and common build/cache folders. Verify new rules with `git check-ignore`; ignore rules do not remove files already committed.
 
-The backend is authoritative for stock, auction status, bid validation, auction results, orders, and payment state. The browser must not decide the winning bid or mark an order paid on its own.
+## Next Actions (Recommended Order)
 
-## UI/UX Scope
+1. **Install prerequisites:** on EndeavourOS, install Node.js/npm and Python pip with the OS package manager (for example: `sudo pacman -S nodejs npm python-pip`). This needs the user's administrator authorization; do not run it through the assistant. Open a new terminal and confirm `node --version`, `npm --version`, and `python3 -m pip --version`.
+2. **Run local checks:** in `apps/web`, run `npm install`, `npm run build`, then `npm run dev`. In `apps/api`, create/activate `.venv`, install `requirements.txt`, run `uvicorn app.main:app --reload --port 8000`, and verify `/health` and `/docs`.
+3. **Commit/push GitHub:** repository already exists at `origin`; open it in GitHub Desktop, review all changes, commit the source/docs, then push to `main`. Do not add `tai-lieu/`, secrets, or local environment files.
+4. **Finish Vercel configuration:** verify Root Directory is `apps/web`; after Render exists, set `NEXT_PUBLIC_API_BASE_URL` to the Render API URL and redeploy.
+5. **Create Render service:** from the Render project choose **New → Web Service**, connect `luong006/E-commerce`, branch `main`, Root Directory `apps/api`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, and `CORS_ORIGINS` to the Vercel origin.
+6. **Verify deployment:** test Vercel homepage, Render `/health`, browser-to-API CORS, preview deployment, and push-triggered redeployment. Record URLs and evidence here.
+7. **Continue MVP flows:** prioritize Blindbox browse/cart/checkout simulation, C2C seller onboarding/listing, auction bid/result/payment states, and role-based operator/admin screens.
 
-### Blindbox shopping
+The code roots now exist. It is reasonable to publish the repository next, but first install the local runtimes and run the actual build/API checks. Hosting can be configured after the source roots pass those checks; account authorization in GitHub Desktop/Vercel/Render must be supplied by the user.
 
-- Home navigation to Blindbox and auctions; search, category browsing, filtering, and sorting.
-- Product cards and details with images, brand, price, stock, sealed condition, delivery estimate, and return policy.
-- State clearly that the box is brand-packaged and contents may be random; do not promise a specific item unless selectable variants are actually supported.
-- Favorites, cart quantity controls, remove item, price/stock refresh, address, delivery option, payment selection, order confirmation, and order tracking.
-- Design loading, empty, validation error, out-of-stock, stale price/stock, payment failure, and success states.
+## Coursework MVP Scope
 
-### Auction buying
+### Blindbox buyer
 
-- Auction list with tabs/states for upcoming, live, and ended auctions; search, category/condition/price filters, and sorting by ending time or price.
-- Item details with real photos, condition and defects, seller information, current price, minimum next bid, bid step, end time, shipping estimate, and auction rules.
-- Login required to place a bid. Before confirmation, clearly state that a valid winning bid creates a purchase obligation under the published auction rules; show the exact bid and estimated payable total in the confirmation step.
-- Show leading/outbid/won/lost states and watchlist/notifications where feasible.
-- If a bid is too low while the auction is live, stay on the item page, show the current minimum bid, and focus the bid input again.
-- If the auction has ended, do not return to the bid form. Keep the user on the updated item page and show the result, payment action if they won, or similar live auctions otherwise.
-- Backend uses server time and handles simultaneous bids safely. Unverified state must never be shown as a successful bid.
+- Search/browse/filter products; detail page shows brand, sealed condition, price, stock, randomness/duplicate disclosure, delivery, and returns.
+- Cart and checkout show address, delivery method, payment option, full total, and stale-stock/price handling.
+- Demo payment supports success, failure, and pending/unknown states; never collect real card data for a simulation.
+- Order tracking distinguishes paid, processing, shipped, delivered, canceled/refunded, and support states.
 
-#### Winner payment and non-payment workflow
+### Hype2Hand shop operator and administrator
 
-The winning bidder can abandon the purchase after the auction closes. Treat this as a first-class order state and seller workflow, not as a generic failed checkout.
+- Operator manages Blindbox catalog/stock and packs only after backend payment confirmation.
+- Administrator/moderator reviews reports, order exceptions, returns, and disputes; privileged actions need role checks, reasons, and audit history.
 
-```mermaid
-stateDiagram-v2
-    [*] --> LiveAuction
-    LiveAuction --> AwaitingWinnerPayment: Auction ends and winner is confirmed
-    AwaitingWinnerPayment --> PaymentPending: Winner starts checkout
-    PaymentPending --> PaidAwaitingShipment: Payment verified by backend
-    PaymentPending --> AwaitingWinnerPayment: Payment fails or is not confirmed
-    AwaitingWinnerPayment --> UnpaidExpired: Payment deadline passes
-    AwaitingWinnerPayment --> SupportReview: Buyer reports a problem before deadline
-    SupportReview --> AwaitingWinnerPayment: Issue resolved, deadline adjusted if policy allows
-    SupportReview --> Cancelled: Support approves cancellation under policy
-    PaidAwaitingShipment --> Shipped: Seller records shipment
-    Shipped --> Delivered: Delivery is confirmed
-    Delivered --> Completed: Dispute window passes or buyer confirms receipt
-    UnpaidExpired --> SellerDecision: Seller is notified
-    SellerDecision --> Relisted: Seller chooses to relist
-    SellerDecision --> SecondChanceOffer: Seller chooses next eligible bidder and rules allow
-    SellerDecision --> Cancelled: Seller closes the listing
-```
+### Auction buyer and C2C seller
 
-Buyer-facing behavior:
+- Bid screen shows current/minimum bid, end time, condition, seller, shipping, and the purchase obligation before confirming a bid.
+- Ended sessions stay on the item result; winners receive amount due/deadline; sellers ship only after verified/simulated payment.
+- Buyer can become C2C seller through an onboarding checklist while retaining buyer access. Seller Hub handles drafts, moderation, auctions, unpaid expiry, shipment, and disputes.
+- The backend is authoritative for bid validation, auction closing, winner selection, payment state, permissions, and order transitions.
 
-- On the ended item page and in the buyer's account, show **You won**, the item, winning bid, any disclosed shipping/platform fees, total payable, payment deadline, and a primary **Pay now** action.
-- The pre-bid confirmation and auction rules must explain the winner's payment obligation and what happens on non-payment. Do not rely on a warning shown only after the user wins.
-- Send an in-site notification and, if enabled, email reminders before the deadline. Proposed schedule: at award, partway through the payment window, and shortly before expiry. Exact timing is an open policy choice.
-- If payment is pending, show that status and do not tell the seller to ship. If payment fails, retain the order and explain how to retry or choose another available method.
-- If the winner needs help, provide **Contact support / Report a payment issue** before expiry. The UI should show whether the deadline is paused; it must not imply a pause unless the backend records one.
-- After the deadline, replace **Pay now** with the actual outcome: expired/unpaid, seller notified, and any available appeal/support route. Do not leave a stale active payment button.
+## Open Decisions Requiring the Project Owner
 
-Seller-facing behavior:
+- Exact Blindbox random/duplicate rules and return/refund policy.
+- Checkout simulation versus a specific payment sandbox.
+- Auction close/bid-step/anti-sniping rules and winner payment deadline.
+- Consequences and appeal path for a winning bidder who does not pay.
+- Seller onboarding: auto-active demo profile or manual approval; real launch may require provider/legal review for identity and payouts.
+- C2C shipping fee, seller dispatch deadline, and evidence required for disputes.
+- Chosen PostgreSQL and image-storage provider/account limits.
 
-- At auction close, show **Awaiting winner payment** and the deadline; do not request packaging/shipping yet.
-- When payment is verified, create/activate the fulfillment task and tell the seller the dispatch deadline.
-- On unpaid expiry, notify the seller and offer explicit actions: relist, close the listing, or make a second-chance offer only if the published rules permit it and the next bidder is still eligible and accepts.
-- Never silently assign the item to the next-highest bidder or charge that bidder without their explicit acceptance.
-- Show a clear audit trail of auction close, payment status, expiry, seller choice, and support decisions.
+## Handoff Rules
 
-Abuse controls to decide and disclose before launch:
-
-- Require sign-in and confirmation before bidding; keep bid history and server-side timestamps.
-- On repeated non-payment, proposed graduated measures are a warning, temporary bidding restriction, then account review. Thresholds, appeal process, and any deposit/pre-authorization require team approval and payment-provider/legal review; none are currently agreed.
-- Permit cancellation for legitimate payment or account problems only through a defined support process; preserve seller fairness and record the reason.
-- For a coursework demo without real payments, simulate payment success/failure/expiry and label it as a simulation. Do not collect card data or claim funds were transferred.
-
-### Second-hand seller flow and compact Seller Hub
-
-- Seller dashboard with drafts, pending moderation, live auctions, ended auctions, and orders needing shipment.
-- Listing form for category, title, description, real photos, condition/defects, starting price, bid step, start/end time, shipping area, and shipping terms.
-- Preview, save draft, field-level validation, submission, moderation result/reason, edit/resubmit, and listing status.
-- Live-auction management shows current price, remaining time, and permitted bid activity.
-- After a winning bid, the C2C seller handles packing/shipment; Hype2Hand provides order status and support. This fulfillment flow is distinct from Hype2Hand-shipped Blindbox orders, even if some tracking UI is shared.
-
-### Moderation and support
-
-- Moderator queue for submitted listings, approve/reject with reason, reports, and disputes.
-- Seller and buyer see the current status and the next available action; role checks are enforced by the backend.
-
-## Open Decisions
-
-| Decision | Current proposal | Owner / next action |
-|---|---|---|
-| Checkout integration | Start with clearly labeled simulation; use sandbox only if needed for the demo | Project team to confirm |
-| Account requirement for Blindbox checkout | Allow browsing/cart as guest; require sign-in before order confirmation | Project team to confirm |
-| Auction rules | Define minimum bid increment, extension/anti-sniping policy, cancellation, winner payment deadline, non-payment handling, appeal, and second-chance offer rules | Project team to approve before implementation |
-| Non-payment enforcement | Graduated warning/restriction is a proposal; thresholds and appeal route are open | Project team to approve; verify legal/payment implications before real launch |
-| Delivery details | Define fee calculation, seller dispatch deadline, and dispute evidence for C2C shipments | Project team to specify |
-| Data and media providers | Select PostgreSQL and image storage based on deployment accounts/budget | Implementer to verify |
-| Git and deployment setup | Initialize/connect a GitHub repository, then connect Vercel and Render to the intended branch | Repository owner to do when ready |
-
-## Milestones
-
-- [x] Read course chapters, textbook, and `final` assignment/rubric materials.
-- [x] Record Hype2Hand's two business areas and business models.
-- [x] Draft the main user flows and UI/UX feature inventory.
-- [x] Draft maintainable MVP architecture and role-specific Blindbox/auction diagrams.
-- [ ] Confirm auction rules, winner payment deadline, non-payment handling/appeal, checkout approach, and account requirements.
-- [ ] Create sitemap and desktop/mobile wireframes for the core journeys.
-- [ ] Build frontend screens and interaction states.
-- [ ] Build backend API, persistence, authorization, auction validation, and order flows.
-- [ ] Add security controls and concise privacy/returns/dispute policies.
-- [ ] Test core flows, accessibility, responsive layouts, and failure states.
-- [ ] Connect GitHub, Vercel, and Render; verify preview and production deployments.
-- [ ] Capture screenshots, deployment URLs, and evidence for the coursework report.
-
-## Git and Deployment Notes
-
-- `.gitignore` is intended to keep course materials, generated lecture/book text, assignment documents, and the local skill package out of future commits.
-- `.gitignore` does **not** remove files already tracked by Git. If those files are committed in a repository later, untrack them with `git rm --cached` (use specific paths) and commit that change; this leaves local copies in place.
-- Git ignore rules are not a security boundary. Do not put credentials, API keys, private user data, or payment secrets in the repository. Use Vercel/Render environment variables for secrets.
-- GitHub Desktop uploads committed changes after push; Vercel/Render auto-deploy only after the services are connected to the repository and configured to watch the relevant branch.
-
-## Reference Materials
-
-- Assignment requirements and rubric: `tai-lieu/bai-tap/final/` (kept local; excluded from Git).
-- Midterm and related course documents: `tai-lieu/bai-tap/mid-term/` (kept local; excluded from Git).
-- Course chapter slides and extracted Markdown: `tai-lieu/bai-giang/` (kept local; excluded from Git).
-- Textbook and extracted page chunks: `tai-lieu/giao-trinh/` (kept local; excluded from Git).
-
-Update this file as decisions are confirmed, milestones change state, or deployment evidence becomes available. Do not record secrets here.
+- Before any deployment, inspect `git status`, confirm ignored material stays ignored, and ensure `.env*` secrets are not staged.
+- Do not commit or push on the user's behalf unless explicitly requested. GitHub Desktop needs the user's GitHub authorization to publish/connect the remote.
+- A browser redirect is not proof of successful payment; backend verification is required. A demo simulation must be labelled as such.
+- When changing a decision or completing a milestone, update the relevant row/checkbox above and include date/evidence for deployment results.
+- Keep this file focused on project state. Put stable install/run/deploy commands and general usage in `README.md`; do not duplicate the whole README here.

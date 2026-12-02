@@ -10,21 +10,24 @@
 /skill/
 
 # JavaScript build output and dependencies
-/node_modules/
-/.next/
-/out/
-/dist/
-/build/
-/coverage/
+node_modules/
+.next/
+.vercel/
+out/
+dist/
+build/
+coverage/
+.turbo/
+*.tsbuildinfo
 
 # Python environments, bytecode, and test/lint caches
-/.venv/
-/venv/
+.venv/
+venv/
 __pycache__/
 *.py[cod]
-/.pytest_cache/
-/.mypy_cache/
-/.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Local secrets (commit an .env.example with placeholders if needed)
 .env

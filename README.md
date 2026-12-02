@@ -1,0 +1,48 @@
+# Hype2Hand
+
+Hype2Hand has two product areas: a B2C Blindbox shop operated by Hype2Hand and a C2C marketplace for second-hand auctions.
+
+## Project layout
+
+- `apps/web`: Next.js/React frontend, intended for Vercel.
+- `apps/api`: FastAPI backend, intended for Render.
+- `HYPE2HAND_SYSTEM_ARCHITECTURE.md`: system components, module boundaries, and deployment architecture.
+- `HYPE2HAND_USER_FLOWS_FINAL.md`: user-flow diagrams for buyers, shop operations, C2C sellers, and administrators.
+- `PROJECT_PROGRESS.md`: current decisions, blockers, and milestones.
+- `tai-lieu/`: local course materials; excluded from Git.
+
+## Local development
+
+Requirements: Node.js 20.9+ (Node.js 22 LTS recommended) with npm, and Python 3.11+.
+
+Frontend:
+
+```bash
+cd apps/web
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Open `http://localhost:3000`.
+
+Backend, in a second terminal:
+
+```bash
+cd apps/api
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+API health check: `http://localhost:8000/health`; interactive API docs: `http://localhost:8000/docs`.
+
+## Deployment targets
+
+- **Vercel:** import the GitHub repository, set Root Directory to `apps/web`, and configure `NEXT_PUBLIC_API_BASE_URL` to the deployed Render API URL.
+- **Render:** create a Python Web Service from the same GitHub repository, set Root Directory to `apps/api`, Build Command to `pip install -r requirements.txt`, and Start Command to `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `CORS_ORIGINS` to the Vercel site origin.
+- Keep payment credentials, database URLs, and any other secrets in provider environment variables, never in Git.
+
+This is only the first deployable skeleton: the commerce features, persistence, authentication, payment integration, and auction rules are not implemented yet.

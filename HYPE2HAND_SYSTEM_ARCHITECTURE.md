@@ -4,6 +4,8 @@
 
 This document defines an MVP architecture for the Part 3.2 working e-commerce presence and Part 3.3 payment, security, and information-policy requirements. It covers both business lines and the buyer, seller/operator, and administrator journeys.
 
+The standalone workflow diagrams are maintained in [HYPE2HAND_USER_FLOWS_FINAL.md](HYPE2HAND_USER_FLOWS_FINAL.md) to keep business flows distinct from this system architecture document.
+
 ### Business areas
 
 | Area | Transaction | Business model | Inventory and fulfillment owner |
@@ -111,12 +113,14 @@ flowchart LR
 |---|---|---|---|
 | Guest | Browse/search product catalog | Browse/search auctions and item details | Cannot place orders, bids, or listings |
 | Buyer | Cart, checkout, view own orders, request support | Watch, bid, pay winning order, view own order | Can access only own private data; must accept bid obligation before bidding |
-| Hype2Hand shop operator | Manage Blindbox stock, pick/pack, update shop shipment | None by default | Cannot approve own exceptional refunds unless separately authorized |
-| C2C seller | None by default | Create/edit own listing, monitor auction, ship own sold item | Cannot edit bids, winner, payment state, or another seller's listing |
+| Hype2Hand shop operator | Manage Blindbox stock, pick/pack, update shop shipment | None by default | Internal role assigned by Hype2Hand; not enabled through public seller onboarding |
+| C2C seller | None by default | Create/edit own listing, monitor auction, ship own sold item | Added to an existing buyer account after seller onboarding; cannot edit bids, winner, payment state, or another seller's listing |
 | Moderator | Review product/content reports and support cases | Review listings, reports, and disputes | Moderation decisions require reason and audit record |
 | Administrator | Manage roles/configuration and authorized exceptional actions | Manage auction policy and authorized exceptional actions | High-impact changes are permission-checked and audited |
 
 An account may hold more than one role, but authorization is checked per operation and resource. Frontend hiding of a button is not a security control; FastAPI checks the permission again.
+
+An ordinary buyer becomes a C2C seller through a separate onboarding flow: start selling, verify contact, complete seller profile and shipping preferences, accept seller rules, submit for review if configured, then activate Seller Hub. Keep the buyer role active throughout. The demo may simulate verification/review and must not request real identity or payout credentials unless a provider and policy are explicitly approved. See [HYPE2HAND_USER_FLOWS_FINAL.md](HYPE2HAND_USER_FLOWS_FINAL.md#1-become-a-c2c-seller).
 
 ## 5. Buyer Journey - Blindbox B2C
 
