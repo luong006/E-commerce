@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.session import check_database_connection
+from app.blindbox.router import router as blindbox_router
 
 
 app = FastAPI(
@@ -49,3 +50,6 @@ def api_root() -> dict[str, str]:
         "version": "v1",
         "docs": "/docs",
     }
+
+
+app.include_router(blindbox_router)

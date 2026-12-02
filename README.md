@@ -40,10 +40,22 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 API health check: `http://localhost:8000/health`; interactive API docs: `http://localhost:8000/docs`.
 
+## Demo seed data
+
+Create disposable demo Blindbox and auction records after migrations:
+
+```bash
+cd apps/api
+source .venv/bin/activate
+python scripts/seed_demo.py
+```
+
+The seed is idempotent. It creates 2 active Blindbox products/SKUs, 1 demo C2C seller profile, and 2 auction listings/sessions. It is intended for local or coursework/demo databases; do not run it as an automatic production migration.
+
 ## Deployment targets
 
 - **Vercel:** import the GitHub repository, set Root Directory to `apps/web`, and configure `NEXT_PUBLIC_API_BASE_URL` to the deployed Render API URL.
 - **Render:** create a Python Web Service from the same GitHub repository, set Root Directory to `apps/api`, Build Command to `pip install -r requirements.txt`, and Start Command to `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `CORS_ORIGINS` to the Vercel site origin.
 - Keep payment credentials, database URLs, and any other secrets in provider environment variables, never in Git.
 
-This is only the first deployable skeleton: the commerce features, persistence, authentication, payment integration, and auction rules are not implemented yet.
+This repository includes the initial database foundation and a working Blindbox MVP vertical slice. Authentication, frontend commerce flows, C2C auction services, operator/admin journeys, and real payment integration remain to be implemented.

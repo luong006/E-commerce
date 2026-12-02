@@ -31,11 +31,14 @@ Last checked: **2026-12-03**.
 | GitHub Desktop | Installed (`github-desktop` command available); use it for subsequent review, commit, and push |
 | Node.js/npm | Not installed; frontend dependencies and Next.js build have not been run |
 | Python | Python 3.14.10 available; FastAPI, SQLAlchemy, Alembic and psycopg installed in the ignored `apps/api/.venv`; system Python still has no pip |
-| Application source | Next.js starter exists; FastAPI health API exists; SQLAlchemy mappings currently define 34 tables; commerce services are not implemented yet |
-| Database ERD/schema | Logical ERD is in `HYPE2HAND_DATABASE_ERD.md`; model metadata creates schema in ephemeral SQLite; Alembic initial revision is being finalized |
-| Database validation | SQLite `create_all` passed; migration `upgrade → downgrade → upgrade` passed before the latest winner-FK normalization. Current autogenerate hit a missing `ForeignKeyConstraint` import; rerun required |
-| Render Free Postgres | Selected for demo: 1 GB, expires after 30 days, and no backups. Do not treat as durable/production storage; export before expiry |
-| Static validation | Python syntax and PostgreSQL offline DDL have been checked; rerun full migration lifecycle after the current import/revision issue is fixed |
+| Application source | Next.js starter exists; FastAPI health API exists; SQLAlchemy mappings define 34 business tables; Blindbox catalog/cart/checkout/simulated-payment vertical slice is implemented; auction, authentication, seller/operator screens and frontend commerce flows remain incomplete |
+| Database ERD/schema | Logical ERD is in `HYPE2HAND_DATABASE_ERD.md`; all 34 mapped business tables exist in migration `0001_h2h_initial` and match PostgreSQL metadata |
+| Database validation | PostgreSQL: migration applied successfully; `alembic check` reports no new upgrade operations; 34 business tables plus `alembic_version` exist; roles are `ADMIN`, `MODERATOR`, `SHOP_OPERATOR`; 54 foreign keys, 32 unique constraints, 39 check constraints, and 70 indexes observed |
+| Database contract test | SQLite in-memory contract suite passes 5/5 tests covering table inventory and critical XOR inventory/payment constraints |
+| Blindbox MVP test | Catalog/cart/checkout/payment vertical slice passes 2/2 tests; combined database and MVP suite passes 7/7 tests |
+| Demo seed | Idempotent script adds 2 demo Blindboxes and 2 demo auction listings/sessions; full database, Blindbox and seed suite passes 9/9 tests |
+| Render Free Postgres | Created at `hype2hand-db` in Singapore; Free plan expires on 2027-01-02 and has no backups. Migration `0001_h2h_initial` is applied; `/health/ready` has been verified with `database: ok` |
+| Static validation | PostgreSQL migration lifecycle and database metadata comparison passed; continue vertical-slice and concurrency tests before commerce implementation |
 | README | Created for stable project overview and run/deploy commands; keep changing status and handoff notes in this file |
 | Vercel | User reports the project is connected to GitHub; checked public URL returned 404, so confirm production domain and deployment logs |
 | Render | Web Service at `https://e-commerce-7l62.onrender.com`; verified `/health` returns HTTP 200 with `{"status":"ok","service":"hype2hand-api"}` on 2026-12-03. Root `/` returns 404 because no root route is defined; expected for the current API starter |
@@ -62,58 +65,18 @@ Commit `6eadc36` pushed the web/API starter and project documents. The backend p
 - [System architecture](HYPE2HAND_SYSTEM_ARCHITECTURE.md): components, module boundaries, deployment topology, and transaction-state rules.
 - [Final user-flow diagrams](HYPE2HAND_USER_FLOWS_FINAL.md): Blindbox buyer/operator/admin, Buyer-to-C2C-Seller onboarding, auction buyer/seller/admin, and shared UI/fulfillment.
 - [Database ERD](HYPE2HAND_DATABASE_ERD.md): source design for tables, relationships, constraints, indexes, and transaction boundaries.
-- Database implementation is in progress under `apps/api/app/db/` and `apps/api/alembic/`; do not run it against Render until the initial revision passes the migration tests.
+- Database implementation is complete for the initial ERD schema under `apps/api/app/db/` and `apps/api/alembic/`; commerce services and vertical-slice tests remain to be implemented.
 - Course sources are under `tai-lieu/`; the whole folder is ignored by Git.
 - `.gitignore` also excludes local skill/workspace configuration, secrets, and common build/cache folders. Verify new rules with `git check-ignore`; ignore rules do not remove files already committed.
 
 ## Next Actions (Recommended Order)
 
-1. **Install prerequisites:** on EndeavourOS, install Node.js/npm and Python pip with the OS package manager (for example: `sudo pacman -S nodejs npm python-pip`). This needs the user's administrator authorization; do not run it through the assistant. Open a new terminal and confirm `node --version`, `npm --version`, and `python3 -m pip --version`.
-2. **Run local checks:** in `apps/web`, run `npm install`, `npm run build`, then `npm run dev`. In `apps/api`, create/activate `.venv`, install `requirements.txt`, run `uvicorn app.main:app --reload --port 8000`, and verify `/health` and `/docs`.
-3. **Finish database migrations:** fix the missing auction `ForeignKeyConstraint` import, regenerate the initial Alembic revision, then test upgrade/downgrade/re-upgrade and PostgreSQL offline SQL.
-4. **Create Render Free Postgres:** use the same region as the API. Put its Internal Database URL in the Render Web Service `DATABASE_URL` secret. Free DB is 1 GB, expires after 30 days, and has no backups.
-5. **Apply schema safely:** use the Render External Database URL from the local ignored `.env` to run `alembic upgrade head`; never commit or paste the connection URL into chat. Verify `/health/ready` returns 200.
-6. **Finish Vercel configuration:** verify Root Directory is `apps/web`; set `NEXT_PUBLIC_API_BASE_URL` to `https://e-commerce-7l62.onrender.com`, and redeploy.
-7. **Verify end-to-end:** test Vercel homepage, Render `/health`, `/health/ready`, and browser-to-API CORS. Record verified URLs and deployment commits here.
-8. **Continue MVP flows:** prioritize Blindbox browse/cart/checkout simulation, C2C seller onboarding/listing, auction bid/result/payment states, and role-based operator/admin screens.
+1. **Complete the vertical-slice database tests:** test identity/seller, Blindbox stock reservation/checkout, and auction bid/settlement invariants using disposable databases.
+2. **Implement one Blindbox commerce slice:** category/brand/product/SKU read models, cart, atomic stock reservation, checkout, and demo payment state.
+3. **Implement auction rules:** listing moderation, accepted bids, settlement, winner order, unpaid expiry, and immutable bid history.
+4. **Add authentication and authorization:** user sessions, password/provider adapter, role checks, ownership checks, and audit events.
+5. **Finish Vercel configuration:** verify Root Directory is `apps/web`; set `NEXT_PUBLIC_API_BASE_URL` to `https://e-commerce-7l62.onrender.com`, then redeploy.
+6. **Verify end-to-end:** test Vercel homepage, Render `/health`, `/health/ready`, CORS, and one complete API transaction on PostgreSQL.
+7. **Continue MVP flows:** prioritize operator fulfillment, seller onboarding/listing, payment states, and role-based operator/admin screens.
 
-The repository is already published and Render `/health` is responding. Database models and migration setup are being implemented locally; Render Postgres has not been provisioned and `/health/ready` is not expected to pass until `DATABASE_URL` is set and migrations are applied. Free Postgres is temporary (30 days, 1 GB, no backups), so maintain an external export plan. Dashboard credentials remain with the user.
-
-## Coursework MVP Scope
-
-### Blindbox buyer
-
-- Search/browse/filter products; detail page shows brand, sealed condition, price, stock, randomness/duplicate disclosure, delivery, and returns.
-- Cart and checkout show address, delivery method, payment option, full total, and stale-stock/price handling.
-- Demo payment supports success, failure, and pending/unknown states; never collect real card data for a simulation.
-- Order tracking distinguishes paid, processing, shipped, delivered, canceled/refunded, and support states.
-
-### Hype2Hand shop operator and administrator
-
-- Operator manages Blindbox catalog/stock and packs only after backend payment confirmation.
-- Administrator/moderator reviews reports, order exceptions, returns, and disputes; privileged actions need role checks, reasons, and audit history.
-
-### Auction buyer and C2C seller
-
-- Bid screen shows current/minimum bid, end time, condition, seller, shipping, and the purchase obligation before confirming a bid.
-- Ended sessions stay on the item result; winners receive amount due/deadline; sellers ship only after verified/simulated payment.
-- Buyer can become C2C seller through an onboarding checklist while retaining buyer access. Seller Hub handles drafts, moderation, auctions, unpaid expiry, shipment, and disputes.
-- The backend is authoritative for bid validation, auction closing, winner selection, payment state, permissions, and order transitions.
-
-## Open Decisions Requiring the Project Owner
-
-- Exact Blindbox random/duplicate rules and return/refund policy.
-- Checkout simulation versus a specific payment sandbox.
-- Auction close/bid-step/anti-sniping rules and winner payment deadline.
-- Consequences and appeal path for a winning bidder who does not pay.
-- Seller onboarding: auto-active demo profile or manual approval; real launch may require provider/legal review for identity and payouts.
-- C2C shipping fee, seller dispatch deadline, and evidence required for disputes.
-- Chosen PostgreSQL and image-storage provider/account limits.
-
-## Handoff Rules
-
-- Before any deployment, inspect `git status`, confirm ignored material stays ignored, and ensure `.env*` secrets are not staged.
-- Do not commit or push on the user's behalf unless explicitly requested. GitHub Desktop needs the user's GitHub authorization to publish/connect the remote.
-- A browser redirect is not proof of successful payment; backend verification is required. A demo simulation must be labelled as such.
-- When changing a decision or completing a milestone, update the relevant row/checkbox above and include date/evidence for deployment results.
-- Keep this file focused on project state. Put stable install/run/deploy commands and general usage in `README.md`; do not duplicate the whole README here.
+The repository is already published and Render `/health/ready` is confirming database connectivity. Render Free Postgres currently has the initial schema revision applied. It expires on 2027-01-02, has no backups, and is suitable only for coursework/demo; maintain an external export plan. Dashboard credentials remain with the user.
