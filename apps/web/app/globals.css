@@ -836,6 +836,39 @@ textarea:focus-visible {
     width: calc(100% - 32px);
   }
 
+  .h2h-header-inner {
+    min-height: 64px;
+    gap: var(--space-8);
+  }
+
+  .h2h-brand {
+    gap: 8px;
+  }
+
+  .h2h-brand-mark {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+
+  .h2h-brand-text strong {
+    font-size: 15px;
+    letter-spacing: 0.06em;
+  }
+
+  .h2h-brand-text small {
+    display: none;
+  }
+
+  .h2h-header-actions {
+    gap: var(--space-8);
+    flex-shrink: 0;
+  }
+
+  .h2h-cart-btn {
+    padding: 6px 10px;
+  }
+
   .h2h-nav,
   .h2h-desktop-only,
   .h2h-account-label {

@@ -198,12 +198,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [dashboardOpen, setDashboardOpen] = useState(false);
 
-  const [cartSession, setCartSession] = useState<StoredCartSession | null>(() =>
-    readJsonStorage<StoredCartSession | null>(CART_SESSION_STORAGE_KEY, null)
-  );
-  const [cartItems, setCartItems] = useState<LocalCartItem[]>(() =>
-    readJsonStorage<LocalCartItem[]>(CART_ITEMS_STORAGE_KEY, [])
-  );
+  const [cartSession, setCartSession] = useState<StoredCartSession | null>(null);
+  const [cartItems, setCartItems] = useState<LocalCartItem[]>([]);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
 
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -216,10 +212,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [buyerOrders, setBuyerOrders] = useState<BuyerOrderItem[]>([]);
   const [revealOrder, setRevealOrder] = useState<BuyerOrderItem | null>(null);
 
-  const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
-    readJsonStorage<string[]>(WISHLIST_STORAGE_KEY, [])
-  );
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const savedSession = readJsonStorage<StoredCartSession | null>(
+        CART_SESSION_STORAGE_KEY,
+        null
+      );
+      const savedItems = readJsonStorage<LocalCartItem[]>(
+        CART_ITEMS_STORAGE_KEY,
+        []
+      );
+      const savedWishlist = readJsonStorage<string[]>(
+        WISHLIST_STORAGE_KEY,
+        []
+      );
+      if (savedSession) setCartSession(savedSession);
+      if (savedItems.length > 0) setCartItems(savedItems);
+      if (savedWishlist.length > 0) setWishlistIds(savedWishlist);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [selectedAuctionId, setSelectedAuctionId] = useState<string | null>(
     null
