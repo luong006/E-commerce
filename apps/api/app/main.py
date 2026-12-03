@@ -1,5 +1,6 @@
 import os
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
@@ -7,7 +8,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.db.session import check_database_connection
 from app.blindbox.router import router as blindbox_router
 from app.auction.router import router as auction_router
+from app.identity.auth import router as identity_router
+from app.admin.router import router as admin_router
+from app.workflows.router import router as workflows_router
 
+
+load_dotenv()
 
 app = FastAPI(
     title="Hype2Hand API",
@@ -55,3 +61,6 @@ def api_root() -> dict[str, str]:
 
 app.include_router(blindbox_router)
 app.include_router(auction_router)
+app.include_router(identity_router)
+app.include_router(admin_router)
+app.include_router(workflows_router)

@@ -25,26 +25,23 @@ Last checked: **2026-12-03**.
 | Item | Observed state |
 |---|---|
 | Local Git repository | Exists at the workspace root |
-| Branch and latest push | Branch `main`; commit `6eadc36` (`đẩy các file cânf thiết setup`) |
+| Branch and latest push | Branch `main`; latest pushed commit is `ec30739` (auction API and tests) |
 | Git remote | `origin` points to `https://github.com/luong006/E-commerce.git` |
-| GitHub sync | `HEAD` and `origin/main` both point to `6eadc36`; starter files are pushed |
-| GitHub Desktop | Installed (`github-desktop` command available); use it for subsequent review, commit, and push |
-| Node.js/npm | Not installed; frontend dependencies and Next.js build have not been run |
-| Python | Python 3.14.10 available; FastAPI, SQLAlchemy, Alembic and psycopg installed in the ignored `apps/api/.venv`; system Python still has no pip |
-| Application source | Next.js starter exists; FastAPI health API exists; SQLAlchemy mappings define 34 business tables; Blindbox catalog/cart/checkout/simulated-payment vertical slice is implemented; auction, authentication, seller/operator screens and frontend commerce flows remain incomplete |
-| Database ERD/schema | Logical ERD is in `HYPE2HAND_DATABASE_ERD.md`; all 34 mapped business tables exist in migration `0001_h2h_initial` and match PostgreSQL metadata |
-| Database validation | PostgreSQL: migration applied successfully; `alembic check` reports no new upgrade operations; 34 business tables plus `alembic_version` exist; roles are `ADMIN`, `MODERATOR`, `SHOP_OPERATOR`; 54 foreign keys, 32 unique constraints, 39 check constraints, and 70 indexes observed |
-| Database contract test | SQLite in-memory contract suite passes 5/5 tests covering table inventory and critical XOR inventory/payment constraints |
-| Blindbox MVP test | Catalog/cart/checkout/payment vertical slice passes 2/2 tests; combined database and MVP suite passes 7/7 tests |
-| Auction MVP test | Auction browse/detail, minimum-bid validation and idempotent bid acceptance pass 3/3 tests; combined suite passes 12/12 tests |
-| Demo seed | Idempotent script adds 2 demo Blindboxes and 2 demo auction listings/sessions; full database, Blindbox and seed suite passes 9/9 tests |
-| Render Free Postgres | Created at `hype2hand-db` in Singapore; Free plan expires on 2027-01-02 and has no backups. Migration `0001_h2h_initial` is applied; `/health/ready` has been verified with `database: ok` |
-| Static validation | PostgreSQL migration lifecycle and database metadata comparison passed; continue vertical-slice and concurrency tests before commerce implementation |
-| README | Created for stable project overview and run/deploy commands; keep changing status and handoff notes in this file |
-| Vercel | User reports the project is connected to GitHub; checked public URL returned 404, so confirm production domain and deployment logs |
-| Render | Web Service at `https://e-commerce-7l62.onrender.com`; verified `/health` returns HTTP 200 with `{"status":"ok","service":"hype2hand-api"}` on 2026-12-03. Root `/` returns 404 because no root route is defined; expected for the current API starter |
+| GitHub sync | `HEAD` and `origin/main` both point to `ec30739` (0 ahead/0 behind); newer auth/RBAC, workflows, cache, Blindbox ownership, and frontend changes are local and uncommitted |
+| GitHub Desktop | Installed (`github-desktop` command available); user pushes commits through GitHub Desktop |
+| Node.js/npm | Installed locally; Node `v26.14.0`, npm `11.21.3`; `apps/web` dependencies installed |
+| Python | Python 3.14.10 available; FastAPI, SQLAlchemy, Alembic, psycopg and Redis client installed in ignored `apps/api/.venv` |
+| Application source | Backend includes auth/RBAC, Blindbox commerce, auction bid/settlement, seller onboarding/listing moderation, shop inventory operations and optional Redis cache; frontend currently has public catalog/auction listing and buyer registration, while login, cart/checkout/payment, bid interaction and role dashboards remain unfinished |
+| Database ERD/schema | 34 mapped business tables in migration `0001_h2h_initial`; schema is applied to Render PostgreSQL and matches ORM metadata |
+| Backend quality gate | Backend compile passes; full suite passes 21/21 tests across database, auth/RBAC, Blindbox, seed, auction, role workflows and cache; `alembic check` reports no schema drift |
+| Frontend quality gate | `npm run lint` passes; `npm run build` passes on Next.js 16.5.0 |
+| Redis/cache | Optional Redis adapter is fail-open; catalog cache has a short TTL and cache-unavailable tests pass. No Redis service/`REDIS_URL` is configured on Render yet; PostgreSQL remains authoritative |
+| Render Web Service | URL `https://e-commerce-7l62.onrender.com`; latest check on 2026-12-03: `/health` returns `{"status":"ok","service":"hype2hand-api"}` and `/health/ready` returns `{"status":"ready","service":"hype2hand-api","database":"ok"}` after Free cold start |
+| Render Free Postgres | `hype2hand-db`, Singapore; migration `0001_h2h_initial` applied; demo seed created 2 Blindbox products and 2 auction sessions. DB connectivity is currently verified via `/health/ready`; exact deployed Git commit still needs confirmation in Render Events/Logs |
+| Render Free expiry | Database expires 2027-01-02 and has no backups; export before expiry |
+| Vercel | User reports repository connection; production URL is not recorded in this workspace and current deployment/build/end-to-end state is unverified |
 
-Commit `6eadc36` pushed the web/API starter and project documents. The backend paths present in that commit are `apps/api/app/main.py` and `apps/api/requirements.txt`; there is no root-level `api/` folder. Course files under `tai-lieu/` remain ignored. Inspect `git status --short --branch` before any further staging.
+Commit history: `6eadc36` introduced the web/API starter; `e6aeaa7` added initial Blindbox/demo seed work; latest verified remote commit is `ec30739`, which adds auction API/tests. Backend lives under `apps/api/`; there is no root-level `api/` folder. Course files under `tai-lieu/` remain ignored. Inspect `git status --short --branch` before any staging.
 
 ## Decisions and Proposals
 
@@ -66,18 +63,47 @@ Commit `6eadc36` pushed the web/API starter and project documents. The backend p
 - [System architecture](HYPE2HAND_SYSTEM_ARCHITECTURE.md): components, module boundaries, deployment topology, and transaction-state rules.
 - [Final user-flow diagrams](HYPE2HAND_USER_FLOWS_FINAL.md): Blindbox buyer/operator/admin, Buyer-to-C2C-Seller onboarding, auction buyer/seller/admin, and shared UI/fulfillment.
 - [Database ERD](HYPE2HAND_DATABASE_ERD.md): source design for tables, relationships, constraints, indexes, and transaction boundaries.
-- Database implementation is complete for the initial ERD schema under `apps/api/app/db/` and `apps/api/alembic/`; commerce services and vertical-slice tests remain to be implemented.
+- Database schema implementation is complete. Backend vertical slices now include Blindbox, auction bid/settlement, auth/RBAC, seller/moderator/operator workflows, and optional cache; finish frontend user journeys and end-to-end gates before calling the coursework MVP complete.
 - Course sources are under `tai-lieu/`; the whole folder is ignored by Git.
 - `.gitignore` also excludes local skill/workspace configuration, secrets, and common build/cache folders. Verify new rules with `git check-ignore`; ignore rules do not remove files already committed.
 
+## MVP Delivery Pipeline
+
+Use this sequence for each implementation slice. Do not start the next gate until the current gate is green; on failure, fix only that slice and rerun its gate plus the full regression suite.
+
+1. **Gate A - Contract and scope:** map the user journey to the approved Part 3.2/3.3 flow, API contract, role, data ownership, states, and policy assumptions. Mark unapproved rules as demo assumptions.
+2. **Gate B - Backend implementation:** implement the smallest vertical slice; authorization and resource ownership are enforced server-side; financial/inventory history is immutable; external effects are idempotent.
+3. **Gate C - Backend tests:** run `cd apps/api && .venv/bin/python -m compileall -q app tests scripts` and `.venv/bin/python -m pytest -q tests/test_database_contract.py tests/test_blindbox_mvp.py tests/test_seed_demo.py tests/test_auction_mvp.py tests/test_auth_mvp.py tests/test_role_workflows_mvp.py tests/test_cache_mvp.py`. Current baseline: **21 passed**.
+4. **Gate D - Schema:** run `.venv/bin/alembic -c alembic.ini check` against configured `DATABASE_URL`; if a schema migration is required, test upgrade/downgrade/re-upgrade on a disposable DB first. Never downgrade Render as part of routine validation.
+5. **Gate E - Frontend:** run `cd apps/web && npm run lint && npm run build`; exercise guest/buyer/seller/operator/moderator/admin behavior against a disposable or local API/database.
+6. **Gate F - Integration:** verify CORS, auth ownership, order/payment state, inventory, bid/settlement, error/empty/loading states, and role permissions end-to-end. Use a test database; do not make test purchases/bids in the demo database unless explicitly intended.
+7. **Gate G - Deploy:** inspect Git diff/status and ignored secrets; user reviews and commits/pushes through GitHub Desktop; verify Render/Vercel deploy commit, `/health`, `/health/ready`, API contracts, and frontend behavior. Record commit and evidence here.
+8. **Gate H - Cache/performance:** only after correctness and integration pass, benchmark representative queries; keep PostgreSQL authoritative; add Redis only for derived/read data with TTL, bounded staleness, invalidation tests, and fail-open behavior. Do not cache authorization, payment, bid acceptance, inventory writes, or order state.
+
+## Current Checkpoint
+
+- Gates A-D have passed for database, auth/RBAC, Blindbox checkout/payment simulation, auction bid/settlement, seller/moderator/operator workflows, and optional Redis adapter: backend compile PASS, **21/21 tests PASS**, Alembic reports no schema drift.
+- Frontend lint and production build pass. The current UI supports buyer registration/login/logout, persistent cart state, Blindbox checkout and simulated payment, auction detail/minimum-bid/bid submission, and role-aware account/dashboard UI.
+- Local browser/API integration has passed for catalog loading, CORS, buyer registration, checkout/payment success and bid validation/submission.
+- No mobile or role-specific end-to-end browser test has completed. Dedicated seller/moderator/operator/admin workflow consoles remain UI work; backend APIs exist.
+- Latest pushed commit is still `ec30739`; current backend/auth/workflow/cache/frontend changes are local and uncommitted. Render health/readiness are live, but do not assume those local changes are deployed until Render Events/Logs confirm the commit. Vercel production URL/build remains unverified.
+
 ## Next Actions (Recommended Order)
 
-1. **Complete the vertical-slice database tests:** test identity/seller, Blindbox stock reservation/checkout, and auction bid/settlement invariants using disposable databases.
-2. **Implement one Blindbox commerce slice:** category/brand/product/SKU read models, cart, atomic stock reservation, checkout, and demo payment state.
-3. **Implement auction rules:** listing moderation, accepted bids, settlement, winner order, unpaid expiry, and immutable bid history.
-4. **Add authentication and authorization:** user sessions, password/provider adapter, role checks, ownership checks, and audit events.
-5. **Finish Vercel configuration:** verify Root Directory is `apps/web`; set `NEXT_PUBLIC_API_BASE_URL` to `https://e-commerce-7l62.onrender.com`, then redeploy.
-6. **Verify end-to-end:** test Vercel homepage, Render `/health`, `/health/ready`, CORS, and one complete API transaction on PostgreSQL.
-7. **Continue MVP flows:** prioritize operator fulfillment, seller onboarding/listing, payment states, and role-based operator/admin screens.
+1. Complete dedicated role consoles for seller onboarding/listings, moderator listing review, shop inventory/orders and admin audit views using existing APIs.
+2. Add order history, shipment tracking and support/refund/dispute UI states required by coursework Parts 3.2/3.3.
+3. Add frontend interaction tests and browser end-to-end tests for desktop/mobile, including unauthenticated, buyer, seller, moderator, operator and admin paths.
+4. Configure `NEXT_PUBLIC_API_BASE_URL`, `CORS_ORIGINS`, and Vercel/Render only after the user reviews and pushes local changes; verify deployment logs and deployed commit.
+5. Verify production CORS, auth ownership, paid/failed/pending order states, inventory reservations, bid rules and role restrictions against a disposable database.
+6. Provision Redis only if benchmark justifies it; set `REDIS_URL` as a secret and verify PostgreSQL remains authoritative.
+7. Record deployed commit, tested URLs and remaining blockers in this file before handoff.
 
-The repository is already published and Render `/health/ready` is confirming database connectivity. Render Free Postgres currently has the initial schema revision applied. It expires on 2027-01-02, has no backups, and is suitable only for coursework/demo; maintain an external export plan. Dashboard credentials remain with the user.
+## 2026-12-03 Role Dashboard Update
+
+- Added live dashboard read APIs for Buyer orders, active categories, Seller listings, Moderator queue, Shop inventory, Shop orders, and Shop shipment creation.
+- Added dashboard UI for Buyer order history, Seller onboarding/listing creation, Moderator listing review, and Shop Operator inventory adjustments.
+- Added role-restricted API enforcement and role-specific tab visibility.
+- Browser verification confirmed the paid Blindbox order appears in the live Buyer dashboard.
+- Full backend regression passes 21/21 tests.
+- Frontend lint and production build pass after role dashboard implementation.
+- Mobile viewport automation still needs Playwright browser tooling; the CSS breakpoint for 390–760 px is implemented and pending visual automation.

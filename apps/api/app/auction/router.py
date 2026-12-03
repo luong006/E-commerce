@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -8,9 +9,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models.auction import AuctionListing, AuctionSession, Bid
+from app.db.models.auction import AuctionListing, AuctionOrder, AuctionSession, Bid
 from app.db.models.identity import SellerProfile, User
+from app.db.models.operations import PaymentAttempt
 from app.db.session import get_session
+from app.identity.auth import CurrentUser, get_current_user, require_role
 
 
 router = APIRouter(prefix="/api/v1/auctions", tags=["auctions"])
@@ -23,7 +26,6 @@ def utc_datetime(value: datetime) -> datetime:
 
 
 class PlaceBidRequest(BaseModel):
-    bidder_user_id: uuid.UUID
     amount_minor: int = Field(gt=0)
     idempotency_key: str | None = Field(default=None, max_length=128)
 
@@ -150,6 +152,7 @@ def get_auction(auction_session_id: uuid.UUID, db: Session = Depends(get_session
 def place_bid(
     auction_session_id: uuid.UUID,
     payload: PlaceBidRequest,
+    current: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_session),
 ):
     session = db.execute(
@@ -164,15 +167,16 @@ def place_bid(
     if listing is None or listing.moderation_status != "approved":
         raise HTTPException(status_code=409, detail="Auction listing is not approved")
 
-    bidder = db.get(User, payload.bidder_user_id)
-    if bidder is None or bidder.account_status != "active":
+    bidder = current.user
+    bidder_user_id = bidder.id
+    if bidder.account_status != "active":
         raise HTTPException(status_code=404, detail="Active bidder account not found")
 
     if payload.idempotency_key:
         existing = db.execute(
             select(Bid).where(
                 Bid.auction_session_id == session.id,
-                Bid.bidder_user_id == payload.bidder_user_id,
+                Bid.bidder_user_id == bidder_user_id,
                 Bid.idempotency_key == payload.idempotency_key,
             )
         ).scalar_one_or_none()
@@ -217,7 +221,7 @@ def place_bid(
 
     bid = Bid(
         auction_session_id=session.id,
-        bidder_user_id=payload.bidder_user_id,
+        bidder_user_id=bidder_user_id,
         amount_minor=payload.amount_minor,
         currency_code=session.currency_code,
         sequence_number=sequence_number,
@@ -241,4 +245,98 @@ def place_bid(
         "bid_id": str(bid.id),
         "amount_minor": bid.amount_minor,
         "minimum_next_bid_minor": bid.amount_minor + session.minimum_increment_minor,
+    }
+
+
+@router.post("/{auction_session_id}/settle", summary="Settle ended auction")
+def settle_auction(
+    auction_session_id: uuid.UUID,
+    current=Depends(require_role("MODERATOR", "ADMIN")),
+    db: Session = Depends(get_session),
+):
+    session = db.execute(
+        select(AuctionSession)
+        .where(AuctionSession.id == auction_session_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if session is None:
+        raise HTTPException(status_code=404, detail="Auction session not found")
+
+    existing = db.execute(
+        select(AuctionOrder).where(AuctionOrder.auction_session_id == session.id)
+    ).scalar_one_or_none()
+    if existing:
+        return {
+            "settled": True,
+            "idempotent": True,
+            "auction_order_id": str(existing.id),
+            "winning_bid_id": str(existing.winning_bid_id),
+        }
+
+    now = datetime.now(timezone.utc)
+    if now < utc_datetime(session.ends_at):
+        raise HTTPException(status_code=409, detail="Auction has not ended")
+
+    highest = db.execute(
+        select(Bid)
+        .where(Bid.auction_session_id == session.id)
+        .order_by(Bid.amount_minor.desc(), Bid.accepted_at.asc(), Bid.sequence_number.asc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+    if highest is None:
+        session.status = "ended_no_bids"
+        session.settled_at = now
+        db.commit()
+        return {"settled": True, "winner": None, "status": session.status}
+
+    listing = db.get(AuctionListing, session.listing_id)
+    seller = db.get(SellerProfile, listing.seller_profile_id)
+    winner = db.get(User, highest.bidder_user_id)
+    if winner is None:
+        raise HTTPException(status_code=409, detail="Winning bidder account missing")
+
+    deadline = now + timedelta(hours=24)
+    order_number = f"AUC-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{secrets.token_hex(4).upper()}"
+    order = AuctionOrder(
+        order_number=order_number,
+        auction_session_id=session.id,
+        winning_bid_id=highest.id,
+        buyer_user_id=winner.id,
+        seller_profile_id=seller.id,
+        status="awaiting_payment",
+        payment_status="unpaid",
+        currency_code=session.currency_code,
+        winning_amount_minor=highest.amount_minor,
+        buyer_fee_minor=0,
+        shipping_quote_minor=0,
+        total_due_minor=highest.amount_minor,
+        payment_due_at=deadline,
+        awarded_at=now,
+    )
+    db.add(order)
+    db.flush()
+
+    attempt = PaymentAttempt(
+        auction_order_id=order.id,
+        attempt_number=1,
+        provider_code="SIMULATED",
+        status="created",
+        amount_minor=order.total_due_minor,
+        currency_code=order.currency_code,
+        idempotency_key=f"h2h-auction-{order.id}-1",
+    )
+    db.add(attempt)
+    session.status = "ended_with_winner"
+    session.settled_at = now
+    db.commit()
+    db.refresh(order)
+
+    return {
+        "settled": True,
+        "idempotent": False,
+        "auction_order_id": str(order.id),
+        "winning_bid_id": str(highest.id),
+        "winner_user_id": str(winner.id),
+        "payment_deadline": deadline.isoformat(),
     }

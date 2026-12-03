@@ -80,6 +80,14 @@ def api(tmp_path):
 def test_blindbox_vertical_slice(api):
     client, ids = api
 
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "blindbox-buyer@example.test",
+        "password": "secure123",
+        "display_name": "Blindbox Buyer",
+    })
+    assert registered.status_code == 201
+    headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
+
     catalog = client.get("/api/v1/blindboxes")
     assert catalog.status_code == 200
     assert catalog.json()["items"][0]["title"] == "Mystery Collector Box"
@@ -95,8 +103,7 @@ def test_blindbox_vertical_slice(api):
     )
     assert add.status_code == 200
 
-    checkout = client.post("/api/v1/blindboxes/checkout", json={
-        "buyer_user_id": ids["buyer"],
+    checkout = client.post("/api/v1/blindboxes/checkout", headers=headers, json={
         "cart_id": cart_data["cart_id"],
         "guest_token": cart_data["guest_token"],
         "shipping_address": {
@@ -113,6 +120,7 @@ def test_blindbox_vertical_slice(api):
 
     paid = client.post(
         f"/api/v1/blindboxes/payment-attempts/{checkout_data['payment_attempt_id']}/simulate",
+        headers=headers,
         json={"result": "success"},
     )
     assert paid.status_code == 200
@@ -120,16 +128,38 @@ def test_blindbox_vertical_slice(api):
 
     paid_again = client.post(
         f"/api/v1/blindboxes/payment-attempts/{checkout_data['payment_attempt_id']}/simulate",
+        headers=headers,
         json={"result": "success"},
     )
     assert paid_again.status_code == 200
     assert paid_again.json()["idempotent"] is True
 
 
-def test_checkout_rejects_quantity_above_available_stock(api):
+def test_checkout_requires_authenticated_buyer(api):
     client, ids = api
     cart = client.post("/api/v1/blindboxes/carts").json()
 
+    response = client.post("/api/v1/blindboxes/checkout", json={
+        "cart_id": cart["cart_id"],
+        "guest_token": cart["guest_token"],
+        "shipping_address": {"address_line": "Test address"},
+        "shipping_minor": 0,
+    })
+    assert response.status_code == 401
+
+
+def test_checkout_rejects_quantity_above_available_stock(api):
+    client, ids = api
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "stock-buyer@example.test",
+        "password": "secure123",
+        "display_name": "Stock Buyer",
+    })
+    assert registered.status_code == 201
+    headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
+
+    cart = client.post("/api/v1/blindboxes/carts").json()
     add = client.post(
         f"/api/v1/blindboxes/carts/{cart['cart_id']}/items",
         params={"guest_token": cart["guest_token"]},
@@ -137,8 +167,7 @@ def test_checkout_rejects_quantity_above_available_stock(api):
     )
     assert add.status_code == 200
 
-    checkout = client.post("/api/v1/blindboxes/checkout", json={
-        "buyer_user_id": ids["buyer"],
+    checkout = client.post("/api/v1/blindboxes/checkout", headers=headers, json={
         "cart_id": cart["cart_id"],
         "guest_token": cart["guest_token"],
         "shipping_address": {"address_line": "Test address"},

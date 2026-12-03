@@ -1,17 +1,20 @@
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db.base import Base
 import app.db.models  # noqa: F401
-from app.db.models.auction import AuctionListing, AuctionSession
+from app.db.models.auction import AuctionListing, AuctionOrder, AuctionSession, Bid
 from app.db.models.blindbox import Category
-from app.db.models.identity import SellerProfile, User
+from app.db.models.identity import Role, SellerProfile, User, UserRole
+from app.db.models.operations import PaymentAttempt
 from app.db.session import get_session
 from app.main import app
+from app.identity.auth import hash_password
 
 
 @pytest.fixture()
@@ -21,7 +24,7 @@ def auction_api(tmp_path):
 
     now = datetime.now(timezone.utc)
     with Session(engine) as db:
-        bidder = User(email_normalized="bidder@example.test", display_name="Bidder", account_status="active")
+        bidder = User(email_normalized="bidder@example.test", display_name="Bidder", account_status="active", password_hash=hash_password("secure123"))
         seller_user = User(email_normalized="seller@example.test", display_name="Seller", account_status="active")
         db.add_all([bidder, seller_user])
         db.flush()
@@ -74,13 +77,16 @@ def auction_api(tmp_path):
 
     app.dependency_overrides[get_session] = override_session
     with TestClient(app) as client:
-        yield client, ids
+        login = client.post("/api/v1/auth/login", json={"email": "bidder@example.test", "password": "secure123"})
+        assert login.status_code == 200
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        yield client, ids, engine, headers
     app.dependency_overrides.clear()
     engine.dispose()
 
 
 def test_auction_list_and_detail(auction_api):
-    client, ids = auction_api
+    client, ids, engine, headers = auction_api
 
     listed = client.get("/api/v1/auctions")
     assert listed.status_code == 200
@@ -92,23 +98,24 @@ def test_auction_list_and_detail(auction_api):
 
 
 def test_bid_below_minimum_is_rejected(auction_api):
-    client, ids = auction_api
+    client, ids, engine, headers = auction_api
 
     response = client.post(
         f"/api/v1/auctions/{ids['auction']}/bids",
-        json={"bidder_user_id": ids["bidder"], "amount_minor": 499999},
+        headers=headers,
+        json={"amount_minor": 499999},
     )
     assert response.status_code == 422
     assert response.json()["detail"]["minimum_bid_minor"] == 500000
 
 
 def test_bid_acceptance_and_idempotency(auction_api):
-    client, ids = auction_api
+    client, ids, engine, headers = auction_api
 
     first = client.post(
         f"/api/v1/auctions/{ids['auction']}/bids",
+        headers=headers,
         json={
-            "bidder_user_id": ids["bidder"],
             "amount_minor": 550000,
             "idempotency_key": "demo-bid-1",
         },
@@ -118,8 +125,8 @@ def test_bid_acceptance_and_idempotency(auction_api):
 
     second = client.post(
         f"/api/v1/auctions/{ids['auction']}/bids",
+        headers=headers,
         json={
-            "bidder_user_id": ids["bidder"],
             "amount_minor": 550000,
             "idempotency_key": "demo-bid-1",
         },
@@ -129,7 +136,54 @@ def test_bid_acceptance_and_idempotency(auction_api):
 
     too_low = client.post(
         f"/api/v1/auctions/{ids['auction']}/bids",
-        json={"bidder_user_id": ids["bidder"], "amount_minor": 500000},
+        headers=headers,
+        json={"amount_minor": 500000},
     )
     assert too_low.status_code == 422
     assert too_low.json()["detail"]["minimum_bid_minor"] == 600000
+
+
+def test_settlement_requires_role_and_is_idempotent(auction_api):
+    client, ids, engine, headers = auction_api
+
+    bid = client.post(
+        f"/api/v1/auctions/{ids['auction']}/bids",
+        headers=headers,
+        json={"amount_minor": 550000, "idempotency_key": "settlement-bid"},
+    )
+    assert bid.status_code == 201
+
+    first = client.post(f"/api/v1/auctions/{ids['auction']}/settle")
+    assert first.status_code == 401
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "auction-admin@example.test",
+        "password": "secure123",
+        "display_name": "Auction Admin",
+    })
+    assert registered.status_code == 201
+    admin = registered.json()
+
+    with Session(engine) as db:
+        admin_role = Role(code="ADMIN", name="Hype2Hand administrator")
+        db.add(admin_role)
+        db.flush()
+        admin_user = db.execute(select(User).where(User.email_normalized == "auction-admin@example.test")).scalar_one()
+        db.add(UserRole(user_id=admin_user.id, role_id=admin_role.id))
+        auction = db.get(AuctionSession, UUID(ids["auction"]))
+        auction.ends_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+    headers = {"Authorization": f"Bearer {admin['access_token']}"}
+    settled = client.post(f"/api/v1/auctions/{ids['auction']}/settle", headers=headers)
+    assert settled.status_code == 200
+    assert settled.json()["settled"] is True
+
+    again = client.post(f"/api/v1/auctions/{ids['auction']}/settle", headers=headers)
+    assert again.status_code == 200
+    assert again.json()["idempotent"] is True
+
+    with Session(engine) as db:
+        auction_id = UUID(ids["auction"])
+        assert db.execute(select(AuctionOrder).where(AuctionOrder.auction_session_id == auction_id)).scalar_one_or_none() is not None
+        assert db.execute(select(PaymentAttempt).where(PaymentAttempt.auction_order_id.is_not(None))).scalar_one_or_none() is not None

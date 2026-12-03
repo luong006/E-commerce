@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.cache import get_cache
 from app.db.models.blindbox import (
     BlindboxProduct,
     BlindboxProductImage,
@@ -24,6 +25,7 @@ from app.db.models.blindbox import (
 )
 from app.db.models.operations import PaymentAttempt
 from app.db.session import get_session
+from app.identity.auth import CurrentUser, get_current_user
 
 
 router = APIRouter(prefix="/api/v1/blindboxes", tags=["blindboxes"])
@@ -40,7 +42,6 @@ class CreateCartResponse(BaseModel):
 
 
 class CheckoutRequest(BaseModel):
-    buyer_user_id: uuid.UUID
     cart_id: uuid.UUID
     guest_token: str
     shipping_address: dict[str, object]
@@ -57,6 +58,12 @@ def list_products(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
+    cache = get_cache()
+    cache_key = f"blindbox:catalog:{limit}:{offset}"
+    cached = cache.get_json(cache_key)
+    if cached is not None:
+        return cached
+
     result = db.execute(
         select(BlindboxProduct)
         .where(BlindboxProduct.status == "active")
@@ -89,7 +96,9 @@ def list_products(
             "randomness_disclosure": product.randomness_disclosure,
             "skus": sku_output,
         })
-    return {"items": output, "limit": limit, "offset": offset}
+    response = {"items": output, "limit": limit, "offset": offset}
+    cache.set_json(cache_key, response, ttl_seconds=30)
+    return response
 
 
 @router.post("/carts", response_model=CreateCartResponse, status_code=status.HTTP_201_CREATED)
@@ -130,7 +139,7 @@ def add_cart_item(cart_id: uuid.UUID, payload: AddCartItemRequest, guest_token: 
 
 
 @router.post("/checkout")
-def checkout(payload: CheckoutRequest, db: Session = Depends(get_session)):
+def checkout(payload: CheckoutRequest, current=Depends(get_current_user), db: Session = Depends(get_session)):
     cart = get_guest_cart(db, payload.cart_id, payload.guest_token)
     items = db.execute(select(CartItem).where(CartItem.cart_id == cart.id)).scalars().all()
     if not items:
@@ -170,7 +179,7 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_session)):
         order_number = f"H2H-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{secrets.token_hex(4).upper()}"
         order = ShopOrder(
             order_number=order_number,
-            buyer_user_id=payload.buyer_user_id,
+            buyer_user_id=current.user.id,
             status="awaiting_payment",
             payment_status="unpaid",
             currency_code=currency,
@@ -226,6 +235,8 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_session)):
         )
         db.add(attempt)
         cart.status = "completed"
+        cart.user_id = current.user.id
+        cart.guest_token_hash = None
         db.commit()
         db.refresh(order)
         db.refresh(attempt)
@@ -241,7 +252,7 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_session)):
 
 
 @router.post("/payment-attempts/{attempt_id}/simulate")
-def simulate_payment(attempt_id: uuid.UUID, payload: SimulatePaymentRequest, db: Session = Depends(get_session)):
+def simulate_payment(attempt_id: uuid.UUID, payload: SimulatePaymentRequest, current: CurrentUser = Depends(get_current_user), db: Session = Depends(get_session)):
     attempt = db.get(PaymentAttempt, attempt_id)
     if attempt is None:
         raise HTTPException(status_code=404, detail="Payment attempt not found")
@@ -251,6 +262,9 @@ def simulate_payment(attempt_id: uuid.UUID, payload: SimulatePaymentRequest, db:
     order = db.get(ShopOrder, attempt.shop_order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Shop order not found")
+
+    if order.buyer_user_id != current.user.id:
+        raise HTTPException(status_code=404, detail="Payment attempt not found")
 
     if payload.result == "failed":
         attempt.status = "failed"
