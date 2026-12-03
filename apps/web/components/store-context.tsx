@@ -1,0 +1,832 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import {
+  addBlindboxCartItem,
+  ApiError,
+  CART_ITEMS_STORAGE_KEY,
+  CART_SESSION_STORAGE_KEY,
+  checkoutBlindbox,
+  createBlindboxCart,
+  getAuctionDetail,
+  getMe,
+  getStoredToken,
+  listAuctions,
+  listBlindboxes,
+  listBuyerOrders,
+  listCategories,
+  loginAccount,
+  logoutAccount,
+  registerAccount,
+  setStoredToken,
+  simulateBlindboxPayment,
+  subscribeTokenChange,
+} from "@/lib/api";
+import type {
+  AuctionDetail,
+  AuctionSummary,
+  AuthMeResponse,
+  BlindboxProduct,
+  BlindboxSku,
+  BuyerOrderItem,
+  CategoryItem,
+  CheckoutResponse,
+  LocalCartItem,
+  PaymentSimulationResult,
+  SimulatePaymentResponse,
+  StoredCartSession,
+} from "@/lib/types";
+
+export type { LocalCartItem } from "@/lib/types";
+export type AuctionListItem = AuctionSummary;
+
+export type VnPaymentMethod = "vietqr" | "momo" | "vnpay" | "bnpl" | "cod";
+
+export type PolicyKey = "privacy" | "returns" | "disputes" | "inspection";
+
+export interface NoticeState {
+  type: "success" | "error" | "info";
+  message: string;
+}
+
+const WISHLIST_STORAGE_KEY = "h2h_wishlist";
+const DEFAULT_SHIPPING_MINOR = 30000;
+
+function readJsonStorage<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonStorage(key: string, value: unknown): void {
+  if (typeof window === "undefined") return;
+  if (
+    value === null ||
+    value === undefined ||
+    (Array.isArray(value) && value.length === 0)
+  ) {
+    window.localStorage.removeItem(key);
+    return;
+  }
+  window.localStorage.setItem(key, JSON.stringify(value));
+}
+
+function getServerTokenSnapshot(): string {
+  return "";
+}
+
+export interface StoreContextValue {
+  /* Catalog & Auctions */
+  blindboxes: BlindboxProduct[];
+  auctions: AuctionSummary[];
+  categories: CategoryItem[];
+  loadingCatalog: boolean;
+  loadingAuctions: boolean;
+  catalogError: string | null;
+  refreshCatalog: () => Promise<void>;
+  refreshAuctions: () => Promise<void>;
+
+  /* Auth & User */
+  token: string;
+  user: AuthMeResponse | null;
+  authLoading: boolean;
+  authModalOpen: boolean;
+  setAuthModalOpen: (open: boolean) => void;
+  login: (email: string, password: string) => Promise<boolean>;
+  register: (
+    email: string,
+    password: string,
+    displayName: string
+  ) => Promise<boolean>;
+  logout: () => Promise<void>;
+
+  /* Dashboard */
+  dashboardOpen: boolean;
+  setDashboardOpen: (open: boolean) => void;
+
+  /* Cart & Checkout */
+  cartSession: StoredCartSession | null;
+  cartItems: LocalCartItem[];
+  cartCount: number;
+  cartSubtotalMinor: number;
+  shippingMinor: number;
+  cartDrawerOpen: boolean;
+  setCartDrawerOpen: (open: boolean) => void;
+  addToCart: (product: BlindboxProduct, sku: BlindboxSku) => Promise<void>;
+  updateCartQty: (skuId: string, delta: number) => void;
+  removeFromCart: (skuId: string) => void;
+  clearCart: () => void;
+
+  checkoutLoading: boolean;
+  checkoutResult: CheckoutResponse | null;
+  paymentStatus: SimulatePaymentResponse | null;
+  paymentMethod: VnPaymentMethod;
+  setPaymentMethod: (method: VnPaymentMethod) => void;
+  submitCheckout: (
+    shippingAddress: Record<string, unknown>
+  ) => Promise<CheckoutResponse | null>;
+  simulateCheckoutPayment: (
+    result: PaymentSimulationResult
+  ) => Promise<SimulatePaymentResponse | null>;
+  clearCheckoutResult: () => void;
+
+  /* Orders & Blindbox Reveal */
+  buyerOrders: BuyerOrderItem[];
+  refreshBuyerOrders: () => Promise<void>;
+  revealOrder: BuyerOrderItem | null;
+  setRevealOrder: (order: BuyerOrderItem | null) => void;
+  openRevealForOrderIdOrLatest: (orderId?: string) => void;
+
+  /* Wishlist */
+  wishlistIds: string[];
+  isWishlisted: (id: string) => boolean;
+  toggleWishlist: (id: string, label?: string) => void;
+
+  /* Search */
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+
+  /* Auction Detail */
+  selectedAuctionId: string | null;
+  setSelectedAuctionId: (id: string | null) => void;
+  auctionDetail: AuctionDetail | null;
+  loadingAuctionDetail: boolean;
+  openAuctionDetail: (auctionSessionId: string) => Promise<void>;
+  closeAuctionDetail: () => void;
+
+  /* Policies */
+  activePolicyKey: PolicyKey | null;
+  setActivePolicyKey: (key: PolicyKey | null) => void;
+
+  /* Toast / Notice */
+  notice: NoticeState | null;
+  notify: (type: NoticeState["type"], message: string) => void;
+  clearNotice: () => void;
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const token = useSyncExternalStore(
+    subscribeTokenChange,
+    getStoredToken,
+    getServerTokenSnapshot
+  );
+
+  const [blindboxes, setBlindboxes] = useState<BlindboxProduct[]>([]);
+  const [auctions, setAuctions] = useState<AuctionSummary[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [loadingAuctions, setLoadingAuctions] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  const [user, setUser] = useState<AuthMeResponse | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [dashboardOpen, setDashboardOpen] = useState(false);
+
+  const [cartSession, setCartSession] = useState<StoredCartSession | null>(() =>
+    readJsonStorage<StoredCartSession | null>(CART_SESSION_STORAGE_KEY, null)
+  );
+  const [cartItems, setCartItems] = useState<LocalCartItem[]>(() =>
+    readJsonStorage<LocalCartItem[]>(CART_ITEMS_STORAGE_KEY, [])
+  );
+  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
+
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutResult, setCheckoutResult] =
+    useState<CheckoutResponse | null>(null);
+  const [paymentStatus, setPaymentStatus] =
+    useState<SimulatePaymentResponse | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<VnPaymentMethod>("vietqr");
+
+  const [buyerOrders, setBuyerOrders] = useState<BuyerOrderItem[]>([]);
+  const [revealOrder, setRevealOrder] = useState<BuyerOrderItem | null>(null);
+
+  const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
+    readJsonStorage<string[]>(WISHLIST_STORAGE_KEY, [])
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [selectedAuctionId, setSelectedAuctionId] = useState<string | null>(
+    null
+  );
+  const [auctionDetail, setAuctionDetail] = useState<AuctionDetail | null>(
+    null
+  );
+  const [loadingAuctionDetail, setLoadingAuctionDetail] = useState(false);
+
+  const [activePolicyKey, setActivePolicyKey] = useState<PolicyKey | null>(
+    null
+  );
+  const [notice, setNotice] = useState<NoticeState | null>(null);
+
+  const notify = useCallback((type: NoticeState["type"], message: string) => {
+    setNotice({ type, message });
+  }, []);
+
+  const clearNotice = useCallback(() => {
+    setNotice(null);
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => {
+      setNotice((current) => (current === notice ? null : current));
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const refreshCatalog = useCallback(async () => {
+    setLoadingCatalog(true);
+    try {
+      const [blindboxRes, categoryRes] = await Promise.all([
+        listBlindboxes({ limit: 50, offset: 0 }),
+        listCategories().catch(() => ({ items: [] })),
+      ]);
+      setBlindboxes(blindboxRes.items || []);
+      if (categoryRes.items.length > 0) {
+        setCategories(categoryRes.items);
+      }
+      setCatalogError(null);
+    } catch (reason) {
+      setCatalogError(
+        reason instanceof Error
+          ? reason.message
+          : "Không tải được dữ liệu sản phẩm"
+      );
+    } finally {
+      setLoadingCatalog(false);
+    }
+  }, []);
+
+  const refreshAuctions = useCallback(async () => {
+    setLoadingAuctions(true);
+    try {
+      const auctionRes = await listAuctions({ limit: 50, offset: 0 });
+      setAuctions(auctionRes.items || []);
+    } catch (reason) {
+      setCatalogError((prev) =>
+        prev ||
+        (reason instanceof Error
+          ? reason.message
+          : "Không tải được phiên đấu giá")
+      );
+    } finally {
+      setLoadingAuctions(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshCatalog();
+    void refreshAuctions();
+  }, [refreshCatalog, refreshAuctions]);
+
+  const refreshBuyerOrders = useCallback(async () => {
+    if (!token) {
+      setBuyerOrders([]);
+      return;
+    }
+    try {
+      const res = await listBuyerOrders(token);
+      setBuyerOrders(res.items || []);
+    } catch {
+      // Keep existing orders if transient network error occurs
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      setUser(null);
+      setBuyerOrders([]);
+      return;
+    }
+    const controller = new AbortController();
+    getMe(token, controller.signal)
+      .then((me) => {
+        setUser(me);
+        return listBuyerOrders(token, controller.signal)
+          .then((res) => setBuyerOrders(res.items || []))
+          .catch(() => null);
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        if (reason instanceof ApiError && reason.status === 401) {
+          setStoredToken("");
+        }
+        setUser(null);
+      });
+    return () => controller.abort();
+  }, [token]);
+
+  const login = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      setAuthLoading(true);
+      try {
+        const res = await loginAccount({ email, password });
+        setStoredToken(res.access_token);
+        setAuthModalOpen(false);
+        notify("success", `Chào mừng ${res.display_name} quay trở lại.`);
+        return true;
+      } catch (reason) {
+        notify(
+          "error",
+          reason instanceof Error ? reason.message : "Đăng nhập thất bại"
+        );
+        return false;
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [notify]
+  );
+
+  const register = useCallback(
+    async (
+      email: string,
+      password: string,
+      displayName: string
+    ): Promise<boolean> => {
+      setAuthLoading(true);
+      try {
+        const res = await registerAccount({
+          email,
+          password,
+          display_name: displayName,
+        });
+        setStoredToken(res.access_token);
+        setAuthModalOpen(false);
+        notify("success", `Tài khoản ${res.display_name} đã được tạo.`);
+        return true;
+      } catch (reason) {
+        notify(
+          "error",
+          reason instanceof Error ? reason.message : "Đăng ký thất bại"
+        );
+        return false;
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [notify]
+  );
+
+  const logout = useCallback(async () => {
+    if (token) {
+      await logoutAccount(token).catch(() => null);
+    }
+    setStoredToken("");
+    setUser(null);
+    setBuyerOrders([]);
+    setCheckoutResult(null);
+    setPaymentStatus(null);
+    setDashboardOpen(false);
+    notify("info", "Đã đăng xuất khỏi tài khoản.");
+  }, [notify, token]);
+
+  const addToCart = useCallback(
+    async (product: BlindboxProduct, sku: BlindboxSku) => {
+      try {
+        let activeSession = cartSession;
+        if (!activeSession) {
+          const created = await createBlindboxCart();
+          activeSession = {
+            cartId: created.cart_id,
+            guestToken: created.guest_token,
+          };
+          setCartSession(activeSession);
+          writeJsonStorage(CART_SESSION_STORAGE_KEY, activeSession);
+        }
+
+        try {
+          await addBlindboxCartItem(
+            activeSession.cartId,
+            activeSession.guestToken,
+            { sku_id: sku.id, quantity: 1 }
+          );
+        } catch (err) {
+          if (err instanceof ApiError && (err.status === 404 || err.status === 401)) {
+            const recreated = await createBlindboxCart();
+            activeSession = {
+              cartId: recreated.cart_id,
+              guestToken: recreated.guest_token,
+            };
+            setCartSession(activeSession);
+            writeJsonStorage(CART_SESSION_STORAGE_KEY, activeSession);
+            await addBlindboxCartItem(
+              activeSession.cartId,
+              activeSession.guestToken,
+              { sku_id: sku.id, quantity: 1 }
+            );
+          } else {
+            throw err;
+          }
+        }
+
+        setCartItems((prev) => {
+          const existing = prev.find((item) => item.skuId === sku.id);
+          const next = existing
+            ? prev.map((item) =>
+                item.skuId === sku.id
+                  ? { ...item, quantity: item.quantity + 1 }
+                  : item
+              )
+            : [
+                ...prev,
+                {
+                  skuId: sku.id,
+                  title: product.title,
+                  slug: product.slug,
+                  skuCode: sku.sku_code,
+                  variantLabel: sku.variant_label,
+                  priceMinor: sku.price_minor,
+                  quantity: 1,
+                },
+              ];
+          writeJsonStorage(CART_ITEMS_STORAGE_KEY, next);
+          return next;
+        });
+
+        setCartDrawerOpen(true);
+        notify("success", `Đã thêm ${product.title} vào giỏ hàng.`);
+      } catch (reason) {
+        notify(
+          "error",
+          reason instanceof Error ? reason.message : "Thêm vào giỏ hàng thất bại"
+        );
+      }
+    },
+    [cartSession, notify]
+  );
+
+  const updateCartQty = useCallback((skuId: string, delta: number) => {
+    setCartItems((prev) => {
+      const next = prev
+        .map((item) =>
+          item.skuId === skuId
+            ? { ...item, quantity: item.quantity + delta }
+            : item
+        )
+        .filter((item) => item.quantity > 0);
+      writeJsonStorage(CART_ITEMS_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const removeFromCart = useCallback((skuId: string) => {
+    setCartItems((prev) => {
+      const next = prev.filter((item) => item.skuId !== skuId);
+      writeJsonStorage(CART_ITEMS_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const clearCart = useCallback(() => {
+    setCartItems([]);
+    setCartSession(null);
+    writeJsonStorage(CART_ITEMS_STORAGE_KEY, []);
+    writeJsonStorage(CART_SESSION_STORAGE_KEY, null);
+  }, []);
+
+  const submitCheckout = useCallback(
+    async (
+      shippingAddress: Record<string, unknown>
+    ): Promise<CheckoutResponse | null> => {
+      if (!token) {
+        setCartDrawerOpen(false);
+        setAuthModalOpen(true);
+        notify("error", "Vui lòng đăng nhập trước khi thanh toán.");
+        return null;
+      }
+      if (cartItems.length === 0) {
+        notify("error", "Giỏ hàng đang trống.");
+        return null;
+      }
+
+      setCheckoutLoading(true);
+      try {
+        const freshCart = await createBlindboxCart();
+        const checkoutSession: StoredCartSession = {
+          cartId: freshCart.cart_id,
+          guestToken: freshCart.guest_token,
+        };
+        for (const item of cartItems) {
+          await addBlindboxCartItem(
+            checkoutSession.cartId,
+            checkoutSession.guestToken,
+            { sku_id: item.skuId, quantity: item.quantity }
+          );
+        }
+        setCartSession(checkoutSession);
+        writeJsonStorage(CART_SESSION_STORAGE_KEY, checkoutSession);
+
+        const checkout = await checkoutBlindbox(token, {
+          cart_id: checkoutSession.cartId,
+          guest_token: checkoutSession.guestToken,
+          shipping_address: {
+            ...shippingAddress,
+            payment_method: paymentMethod,
+          },
+          shipping_minor: DEFAULT_SHIPPING_MINOR,
+        });
+
+        setCheckoutResult(checkout);
+        setPaymentStatus(null);
+        notify("success", `Đã tạo đơn ${checkout.order_number}.`);
+        return checkout;
+      } catch (reason) {
+        notify(
+          "error",
+          reason instanceof Error ? reason.message : "Không thể tạo đơn thanh toán"
+        );
+        return null;
+      } finally {
+        setCheckoutLoading(false);
+      }
+    },
+    [cartItems, notify, paymentMethod, token]
+  );
+
+  const simulateCheckoutPayment = useCallback(
+    async (
+      result: PaymentSimulationResult
+    ): Promise<SimulatePaymentResponse | null> => {
+      if (!checkoutResult || !token) return null;
+      setCheckoutLoading(true);
+      try {
+        const sim = await simulateBlindboxPayment(
+          token,
+          checkoutResult.payment_attempt_id,
+          { result }
+        );
+        setPaymentStatus(sim);
+
+        if (result === "success") {
+          clearCart();
+          await Promise.all([refreshBuyerOrders(), refreshCatalog()]);
+          notify(
+            "success",
+            `Thanh toán thành công! Đơn ${checkoutResult.order_number} đã chuyển sang ${sim.order_status}.`
+          );
+        } else if (result === "failed") {
+          notify(
+            "error",
+            "Thanh toán mô phỏng bị từ chối. Bạn có thể chọn phương thức khác hoặc thử lại."
+          );
+        } else {
+          notify("info", "Thanh toán đang ở trạng thái chờ xử lý.");
+        }
+        return sim;
+      } catch (reason) {
+        notify(
+          "error",
+          reason instanceof Error ? reason.message : "Mô phỏng thanh toán thất bại"
+        );
+        return null;
+      } finally {
+        setCheckoutLoading(false);
+      }
+    },
+    [checkoutResult, clearCart, notify, refreshBuyerOrders, refreshCatalog, token]
+  );
+
+  const clearCheckoutResult = useCallback(() => {
+    setCheckoutResult(null);
+    setPaymentStatus(null);
+  }, []);
+
+  const openRevealForOrderIdOrLatest = useCallback(
+    (orderId?: string) => {
+      const match =
+        (orderId && buyerOrders.find((o) => o.id === orderId)) ||
+        (checkoutResult &&
+          buyerOrders.find((o) => o.id === checkoutResult.order_id)) ||
+        buyerOrders.find((o) => o.payment_status === "paid") ||
+        buyerOrders[0] ||
+        (checkoutResult
+          ? {
+              id: checkoutResult.order_id,
+              order_number: checkoutResult.order_number,
+              status: paymentStatus?.order_status || checkoutResult.status,
+              payment_status:
+                paymentStatus?.payment_status || checkoutResult.payment_status,
+              total_minor: checkoutResult.total_minor,
+              currency_code: checkoutResult.currency_code,
+            }
+          : null);
+
+      if (match) {
+        setRevealOrder(match);
+      }
+      setCartDrawerOpen(false);
+      if (typeof document !== "undefined") {
+        document
+          .getElementById("blindbox")
+          ?.scrollIntoView({ behavior: "smooth" });
+      }
+    },
+    [buyerOrders, checkoutResult, paymentStatus]
+  );
+
+  const isWishlisted = useCallback(
+    (id: string) => wishlistIds.includes(id),
+    [wishlistIds]
+  );
+
+  const toggleWishlist = useCallback(
+    (id: string, label?: string) => {
+      setWishlistIds((prev) => {
+        const exists = prev.includes(id);
+        const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
+        writeJsonStorage(WISHLIST_STORAGE_KEY, next);
+        notify(
+          "info",
+          exists
+            ? `Đã bỏ yêu thích${label ? ` ${label}` : ""}.`
+            : `Đã lưu${label ? ` ${label}` : ""} vào danh sách yêu thích.`
+        );
+        return next;
+      });
+    },
+    [notify]
+  );
+
+  const openAuctionDetail = useCallback(
+    async (auctionSessionId: string) => {
+      setSelectedAuctionId(auctionSessionId);
+      setLoadingAuctionDetail(true);
+      try {
+        const detail = await getAuctionDetail(auctionSessionId);
+        setAuctionDetail(detail);
+      } catch (reason) {
+        notify(
+          "error",
+          reason instanceof Error
+            ? reason.message
+            : "Không tải được chi tiết phiên đấu giá"
+        );
+      } finally {
+        setLoadingAuctionDetail(false);
+      }
+    },
+    [notify]
+  );
+
+  const closeAuctionDetail = useCallback(() => {
+    setSelectedAuctionId(null);
+    setAuctionDetail(null);
+  }, []);
+
+  const cartCount = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
+    [cartItems]
+  );
+
+  const cartSubtotalMinor = useMemo(
+    () =>
+      cartItems.reduce(
+        (sum, item) => sum + item.priceMinor * item.quantity,
+        0
+      ),
+    [cartItems]
+  );
+
+  const value = useMemo<StoreContextValue>(
+    () => ({
+      blindboxes,
+      auctions,
+      categories,
+      loadingCatalog,
+      loadingAuctions,
+      catalogError,
+      refreshCatalog,
+      refreshAuctions,
+      token,
+      user,
+      authLoading,
+      authModalOpen,
+      setAuthModalOpen,
+      login,
+      register,
+      logout,
+      dashboardOpen,
+      setDashboardOpen,
+      cartSession,
+      cartItems,
+      cartCount,
+      cartSubtotalMinor,
+      shippingMinor: DEFAULT_SHIPPING_MINOR,
+      cartDrawerOpen,
+      setCartDrawerOpen,
+      addToCart,
+      updateCartQty,
+      removeFromCart,
+      clearCart,
+      checkoutLoading,
+      checkoutResult,
+      paymentStatus,
+      paymentMethod,
+      setPaymentMethod,
+      submitCheckout,
+      simulateCheckoutPayment,
+      clearCheckoutResult,
+      buyerOrders,
+      refreshBuyerOrders,
+      revealOrder,
+      setRevealOrder,
+      openRevealForOrderIdOrLatest,
+      wishlistIds,
+      isWishlisted,
+      toggleWishlist,
+      searchQuery,
+      setSearchQuery,
+      selectedAuctionId,
+      setSelectedAuctionId,
+      auctionDetail,
+      loadingAuctionDetail,
+      openAuctionDetail,
+      closeAuctionDetail,
+      activePolicyKey,
+      setActivePolicyKey,
+      notice,
+      notify,
+      clearNotice,
+    }),
+    [
+      blindboxes,
+      auctions,
+      categories,
+      loadingCatalog,
+      loadingAuctions,
+      catalogError,
+      refreshCatalog,
+      refreshAuctions,
+      token,
+      user,
+      authLoading,
+      authModalOpen,
+      login,
+      register,
+      logout,
+      dashboardOpen,
+      cartSession,
+      cartItems,
+      cartCount,
+      cartSubtotalMinor,
+      cartDrawerOpen,
+      addToCart,
+      updateCartQty,
+      removeFromCart,
+      clearCart,
+      checkoutLoading,
+      checkoutResult,
+      paymentStatus,
+      paymentMethod,
+      submitCheckout,
+      simulateCheckoutPayment,
+      clearCheckoutResult,
+      buyerOrders,
+      refreshBuyerOrders,
+      revealOrder,
+      openRevealForOrderIdOrLatest,
+      wishlistIds,
+      isWishlisted,
+      toggleWishlist,
+      searchQuery,
+      selectedAuctionId,
+      auctionDetail,
+      loadingAuctionDetail,
+      openAuctionDetail,
+      closeAuctionDetail,
+      activePolicyKey,
+      notice,
+      notify,
+      clearNotice,
+    ]
+  );
+
+  return (
+    <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+  );
+}
+
+export function useStore(): StoreContextValue {
+  const ctx = useContext(StoreContext);
+  if (!ctx) {
+    throw new Error("useStore must be used inside StoreProvider");
+  }
+  return ctx;
+}

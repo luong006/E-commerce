@@ -25,13 +25,13 @@ Last checked: **2026-12-03**.
 | Item | Observed state |
 |---|---|
 | Local Git repository | Exists at the workspace root |
-| Branch and latest push | Branch `main`; latest pushed commit is `ec30739` (auction API and tests) |
+| Branch and latest push | Branch `main`; latest pushed commit is `881dc24` (`cập nhật`) |
 | Git remote | `origin` points to `https://github.com/luong006/E-commerce.git` |
-| GitHub sync | `HEAD` and `origin/main` both point to `ec30739` (0 ahead/0 behind); newer auth/RBAC, workflows, cache, Blindbox ownership, and frontend changes are local and uncommitted |
+| GitHub sync | `HEAD` and `origin/main` both point to `881dc24` (0 ahead/0 behind); implementation updates are committed and pushed |
 | GitHub Desktop | Installed (`github-desktop` command available); user pushes commits through GitHub Desktop |
 | Node.js/npm | Installed locally; Node `v26.14.0`, npm `11.21.3`; `apps/web` dependencies installed |
 | Python | Python 3.14.10 available; FastAPI, SQLAlchemy, Alembic, psycopg and Redis client installed in ignored `apps/api/.venv` |
-| Application source | Backend includes auth/RBAC, Blindbox commerce, auction bid/settlement, seller onboarding/listing moderation, shop inventory operations and optional Redis cache; frontend currently has public catalog/auction listing and buyer registration, while login, cart/checkout/payment, bid interaction and role dashboards remain unfinished |
+| Application source | Backend includes auth/RBAC, Blindbox commerce, auction bid/settlement, seller onboarding/listing moderation, shop inventory operations and optional Redis cache; frontend includes public catalog/auction listing, login/registration, cart/checkout/payment simulation, auction bidding and role-aware dashboards |
 | Database ERD/schema | 34 mapped business tables in migration `0001_h2h_initial`; schema is applied to Render PostgreSQL and matches ORM metadata |
 | Backend quality gate | Backend compile passes; full suite passes 21/21 tests across database, auth/RBAC, Blindbox, seed, auction, role workflows and cache; `alembic check` reports no schema drift |
 | Frontend quality gate | `npm run lint` passes; `npm run build` passes on Next.js 16.5.0 |
@@ -39,9 +39,9 @@ Last checked: **2026-12-03**.
 | Render Web Service | URL `https://e-commerce-7l62.onrender.com`; latest check on 2026-12-03: `/health` returns `{"status":"ok","service":"hype2hand-api"}` and `/health/ready` returns `{"status":"ready","service":"hype2hand-api","database":"ok"}` after Free cold start |
 | Render Free Postgres | `hype2hand-db`, Singapore; migration `0001_h2h_initial` applied; demo seed created 2 Blindbox products and 2 auction sessions. DB connectivity is currently verified via `/health/ready`; exact deployed Git commit still needs confirmation in Render Events/Logs |
 | Render Free expiry | Database expires 2027-01-02 and has no backups; export before expiry |
-| Vercel | User reports repository connection; production URL is not recorded in this workspace and current deployment/build/end-to-end state is unverified |
+| Vercel | Production domain `https://ecommerce-seven-tau-47.vercel.app/` is assigned in Vercel Domains and was opened publicly on 2026-12-03; storefront, Blindbox catalog and auction listing data all loaded. Preview deployment URL `https://ecommerce-844tn7jss-luong4.vercel.app/` redirects to Vercel SSO because preview Deployment Protection remains active. Root Directory is `apps/web`, Framework Preset is Next.js, and Output Directory override is disabled. |
 
-Commit history: `6eadc36` introduced the web/API starter; `e6aeaa7` added initial Blindbox/demo seed work; latest verified remote commit is `ec30739`, which adds auction API/tests. Backend lives under `apps/api/`; there is no root-level `api/` folder. Course files under `tai-lieu/` remain ignored. Inspect `git status --short --branch` before any staging.
+Commit history: `6eadc36` introduced the web/API starter; `e6aeaa7` added initial Blindbox/demo seed work; `ec30739` added auction API/tests; latest pushed commit observed in this workspace is `881dc24`. Backend lives under `apps/api/`; there is no root-level `api/` folder. Course files under `tai-lieu/` remain ignored. Inspect `git status --short --branch` before any staging.
 
 ## Decisions and Proposals
 
@@ -85,16 +85,16 @@ Use this sequence for each implementation slice. Do not start the next gate unti
 - Gates A-D have passed for database, auth/RBAC, Blindbox checkout/payment simulation, auction bid/settlement, seller/moderator/operator workflows, and optional Redis adapter: backend compile PASS, **21/21 tests PASS**, Alembic reports no schema drift.
 - Frontend lint and production build pass. The current UI supports buyer registration/login/logout, persistent cart state, Blindbox checkout and simulated payment, auction detail/minimum-bid/bid submission, and role-aware account/dashboard UI.
 - Local browser/API integration has passed for catalog loading, CORS, buyer registration, checkout/payment success and bid validation/submission.
-- No mobile or role-specific end-to-end browser test has completed. Dedicated seller/moderator/operator/admin workflow consoles remain UI work; backend APIs exist.
-- Latest pushed commit is still `ec30739`; current backend/auth/workflow/cache/frontend changes are local and uncommitted. Render health/readiness are live, but do not assume those local changes are deployed until Render Events/Logs confirm the commit. Vercel production URL/build remains unverified.
+- Buyer, Seller, Moderator and Shop Operator dashboards now have live API-backed views/actions; shipment and admin audit/dispute UI remain incomplete. No mobile viewport automation has completed.
+- Latest pushed commit is `881dc24`. Public Vercel production domain `https://ecommerce-seven-tau-47.vercel.app/` now serves the storefront and loaded Render catalog/auction data in browser verification. Preview URL `https://ecommerce-844tn7jss-luong4.vercel.app/` remains Vercel-auth protected by design. Exact deployed commit hashes on Vercel and Render still need confirmation in provider deployment logs.
 
 ## Next Actions (Recommended Order)
 
-1. Complete dedicated role consoles for seller onboarding/listings, moderator listing review, shop inventory/orders and admin audit views using existing APIs.
-2. Add order history, shipment tracking and support/refund/dispute UI states required by coursework Parts 3.2/3.3.
-3. Add frontend interaction tests and browser end-to-end tests for desktop/mobile, including unauthenticated, buyer, seller, moderator, operator and admin paths.
-4. Configure `NEXT_PUBLIC_API_BASE_URL`, `CORS_ORIGINS`, and Vercel/Render only after the user reviews and pushes local changes; verify deployment logs and deployed commit.
-5. Verify production CORS, auth ownership, paid/failed/pending order states, inventory reservations, bid rules and role restrictions against a disposable database.
+1. Confirm Vercel and Render deployed commit hashes in provider logs; current public production storefront and Render catalog API are reachable.
+2. Verify production registration/login, Buyer ownership, checkout/payment simulation and bid actions without making unintended demo purchases or bids.
+3. Finish shipment tracking, support/refund/dispute and admin audit UI using approved demo assumptions.
+4. Add frontend interaction tests and mobile browser QA for guest, buyer, seller, moderator, operator and admin paths.
+5. Keep preview protection enabled; only the Vercel Production domain is intended for public access.
 6. Provision Redis only if benchmark justifies it; set `REDIS_URL` as a secret and verify PostgreSQL remains authoritative.
 7. Record deployed commit, tested URLs and remaining blockers in this file before handoff.
 

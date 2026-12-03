@@ -6,7 +6,7 @@ This document defines an MVP architecture for the Part 3.2 working e-commerce pr
 
 The standalone workflow diagrams are maintained in [HYPE2HAND_USER_FLOWS_FINAL.md](HYPE2HAND_USER_FLOWS_FINAL.md) to keep business flows distinct from this system architecture document.
 
-The proposed relational schema, ER diagrams, constraints, and transaction boundaries are maintained separately in [HYPE2HAND_DATABASE_ERD.md](HYPE2HAND_DATABASE_ERD.md). That ERD is a design document; no database models or migrations have been implemented yet.
+The relational schema, ER diagrams, constraints, and transaction boundaries are maintained separately in [HYPE2HAND_DATABASE_ERD.md](HYPE2HAND_DATABASE_ERD.md). The initial 34-table schema is implemented in ORM models and migration `0001_h2h_initial`, applied to the Render PostgreSQL database, and checked against metadata with no reported schema drift.
 
 ### Business areas
 
@@ -18,8 +18,10 @@ The proposed relational schema, ER diagrams, constraints, and transaction bounda
 ### Decision status
 
 - **Confirmed by project owner:** Hype2Hand has the two areas above; web presence and UI/UX are in scope; deployment direction is Vercel for frontend and Render for backend; GitHub Desktop will push code to GitHub.
-- **Proposed architecture:** React/Next.js frontend, Python/FastAPI backend, PostgreSQL, separate domain modules within one backend (modular monolith), object storage for images, and a payment adapter that can start as a simulation.
-- **Open policy decisions:** actual/sandbox versus simulated payment; payment deadline and non-payment consequences for auction winners; cancellation/returns/refund rules; auction anti-sniping and listing moderation rules; courier and image-storage provider.
+- **Implemented architecture:** React/Next.js frontend on Vercel, Python/FastAPI modular backend on Render, PostgreSQL as authoritative storage, Auth/RBAC, Blindbox checkout/payment simulation, auction bid/settlement, seller/moderator/operator workflows, and an optional fail-open Redis cache adapter.
+- **Public deployment verified:** `https://ecommerce-seven-tau-47.vercel.app/` is assigned as a Vercel Production domain and served the storefront, Blindbox catalog, and auction listings in browser verification on 2026-12-03. The Render API readiness endpoint also returned ready during the deployment checks. The preview URL remains protected by Vercel SSO; this is intentional and does not make the Production domain private.
+- **Payment decision:** use clearly labeled simulation for the coursework MVP; real/sandbox payment is not selected.
+- **Open policy decisions:** payment deadline and non-payment consequences for auction winners; cancellation/returns/refund rules; auction anti-sniping and listing moderation rules; courier and image-storage provider.
 
 ## 2. Architecture Principles
 
@@ -108,6 +110,7 @@ flowchart LR
 - Store uploaded images in object storage and keep only their URLs/metadata in PostgreSQL. Do not rely on an ephemeral application filesystem for uploaded files.
 - Separate local, preview, and production environment variables. Never commit secrets, payment credentials, or personal data.
 - GitHub pushes may trigger Vercel/Render deployments after each service is connected to the repository and configured to deploy the intended branch.
+- Vercel Root Directory must be `apps/web`, Framework Preset `Next.js`, and Output Directory override disabled (automatic Next.js default). Use the Production domain for public access; preview deployment URLs can require Vercel authentication under Deployment Protection.
 
 ## 4. Role and Permission Boundary
 
@@ -450,7 +453,7 @@ Use pagination and stable IDs; return explicit domain state and permitted next a
 | Auction payment deadline and non-payment consequence | Determines buyer reminders, seller queue, and account sanctions | Approve a deadline and appeal route; sanctions remain proposed until approved |
 | Auction timing, bid step and anti-sniping | Determines bid validation and scheduler | Confirm rules before building auction close behavior |
 | C2C shipment fee, dispatch deadline and dispute evidence | Determines checkout total and seller fulfillment | Define MVP assumptions and disclose them at item detail/checkout |
-| Simulated versus sandbox payment | Affects implementation, secrets and deployment | Use clearly labeled simulation unless sandbox is required and approved |
+| Payment mode | Affects implementation, secrets and deployment | **Confirmed for MVP:** clearly labeled simulated payment; sandbox/live payment is not selected |
 | Database/media services | Affects deployment and cost | Verify Render/Vercel-compatible provider/account constraints |
 
 ## 17. Verification Checklist
@@ -468,6 +471,6 @@ Use pagination and stable IDs; return explicit domain state and permitted next a
 
 ## 18. Readiness
 
-- **Design depth:** Detailed proposed architecture for the declared MVP scope; this is not yet a codebase audit or implementation verification.
-- **Agreement:** Business areas and broad stack/deployment direction are known; implementation details and policy decisions in Section 16 still require owner confirmation.
-- **Handoff:** Suitable for sitemap, wireframes, and MVP planning. Do not implement real payments, sanctions, refunds, or auction policy until their rules and provider behavior are approved.
+- **Design and implementation:** The architecture has been implemented as a coursework MVP. Backend tests, schema drift check, frontend lint/build, local checkout/bid browser flows, and public production storefront/catalog loading have been verified.
+- **Deployment caveat:** The public Vercel Production domain is reachable; preview URLs remain protected. Exact Vercel/Render deployed commit hashes and production account/checkout/bid flows still require verification in provider logs and controlled end-to-end testing.
+- **Handoff:** Suitable for continuing integration and coursework evidence. Do not enable real payments, sanctions, refunds, or unapproved auction policy until rules and provider behavior are confirmed.

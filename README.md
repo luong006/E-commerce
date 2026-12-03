@@ -8,7 +8,7 @@ Hype2Hand has two product areas: a B2C Blindbox shop operated by Hype2Hand and a
 - `apps/api`: FastAPI backend, intended for Render.
 - `HYPE2HAND_SYSTEM_ARCHITECTURE.md`: system components, module boundaries, and deployment architecture.
 - `HYPE2HAND_USER_FLOWS_FINAL.md`: user-flow diagrams for buyers, shop operations, C2C sellers, and administrators.
-- `HYPE2HAND_DATABASE_ERD.md`: proposed relational data model, constraints, and transaction rules; not yet implemented.
+- `HYPE2HAND_DATABASE_ERD.md`: relational data model, constraints, and transaction rules implemented by the initial migration and ORM models.
 - `PROJECT_PROGRESS.md`: current decisions, blockers, and milestones.
 - `tai-lieu/`: local course materials; excluded from Git.
 
@@ -54,8 +54,10 @@ The seed is idempotent. It creates 2 active Blindbox products/SKUs, 1 demo C2C s
 
 ## Deployment targets
 
-- **Vercel:** import the GitHub repository, set Root Directory to `apps/web`, and configure `NEXT_PUBLIC_API_BASE_URL` to the deployed Render API URL.
-- **Render:** create a Python Web Service from the same GitHub repository, set Root Directory to `apps/api`, Build Command to `pip install -r requirements.txt`, and Start Command to `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `CORS_ORIGINS` to the Vercel site origin.
+- **Public production frontend:** [https://ecommerce-seven-tau-47.vercel.app/](https://ecommerce-seven-tau-47.vercel.app/). Browser-verified on 2026-12-03: storefront, Blindbox products, and auction listings load. The Vercel project uses Root Directory `apps/web`, Next.js framework preset, and the automatic Next.js output directory.
+- **Vercel environment:** set `NEXT_PUBLIC_API_BASE_URL` to `https://e-commerce-7l62.onrender.com` for Production. Keep the project's Deployment Protection on Standard Protection so production is public while preview deployments remain protected.
+- **Render API:** [https://e-commerce-7l62.onrender.com](https://e-commerce-7l62.onrender.com). Create/configure the Python Web Service with Root Directory `apps/api`, Build Command `pip install -r requirements.txt`, and Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `CORS_ORIGINS` to the Vercel production origin.
+- The Vercel preview URL may redirect to Vercel SSO; that is expected while preview Deployment Protection is enabled. Share the production domain with public users.
 - Keep payment credentials, database URLs, and any other secrets in provider environment variables, never in Git.
 
-This repository includes the initial database foundation and a working Blindbox MVP vertical slice. Authentication, frontend commerce flows, C2C auction services, operator/admin journeys, and real payment integration remain to be implemented.
+This repository includes the implemented PostgreSQL schema, FastAPI auth/RBAC and commerce workflows, and a Next.js frontend for Blindbox browsing, simulated checkout/payment, auction bidding, and role-aware dashboards. Real payment processing is not enabled; checkout payment is a clearly labeled simulation. Seller/moderator/operator panels cover MVP workflows, while shipment tracking, support/refund/dispute and some admin operations remain in progress.

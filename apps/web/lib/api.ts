@@ -1,0 +1,486 @@
+import type {
+  AddCartItemRequest,
+  AddCartItemResponse,
+  AdjustInventoryRequest,
+  AdjustInventoryResponse,
+  ApiMetaResponse,
+  AuctionDetail,
+  AuctionListResponse,
+  AuthMeResponse,
+  AuthTokenResponse,
+  AuthorizationCheckResponse,
+  BlindboxListResponse,
+  BuyerOrderListResponse,
+  CategoryListResponse,
+  CheckoutRequest,
+  CheckoutResponse,
+  CreateCartResponse,
+  CreateSellerListingRequest,
+  CreateSellerListingResponse,
+  CreateShipmentRequest,
+  CreateShipmentResponse,
+  HealthReadyResponse,
+  HealthResponse,
+  LoginRequest,
+  ModerationListingListResponse,
+  PlaceBidRequest,
+  PlaceBidResponse,
+  RegisterRequest,
+  ReviewModerationListingRequest,
+  ReviewModerationListingResponse,
+  SellerListingListResponse,
+  SellerOnboardingRequest,
+  SellerOnboardingResponse,
+  SettleAuctionResponse,
+  ShopInventoryListResponse,
+  ShopOrderListResponse,
+  SimulatePaymentRequest,
+  SimulatePaymentResponse,
+} from "@/lib/types";
+
+const PROD_API_ORIGIN = "https://e-commerce-7l62.onrender.com";
+
+export const TOKEN_STORAGE_KEY = "h2h_access_token";
+export const TOKEN_CHANGE_EVENT = "h2h-token-change";
+export const CART_SESSION_STORAGE_KEY = "h2h_cart";
+export const CART_ITEMS_STORAGE_KEY = "h2h_cart_items";
+
+/**
+ * Resolves the API base URL.
+ * - In the browser: defaults to `""` (same-origin) so `next.config.ts` rewrites
+ *   proxy `/api/:path*` to Render without triggering `Disallowed CORS origin`.
+ * - On the server (SSR / Route Handlers): defaults to `API_PROXY_TARGET` or the
+ *   production Render origin because `fetch()` requires an absolute URL.
+ */
+export function getApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_BASE_URL;
+  if (typeof window !== "undefined") {
+    return (configured ?? "").replace(/\/$/, "");
+  }
+  return (
+    process.env.API_PROXY_TARGET ||
+    configured ||
+    PROD_API_ORIGIN
+  ).replace(/\/$/, "");
+}
+
+export class ApiError extends Error {
+  status: number;
+  detail: unknown;
+
+  constructor(message: string, status: number, detail: unknown = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+export function formatVnd(amountMinor: number): string {
+  return `${new Intl.NumberFormat("vi-VN").format(amountMinor)} VND`;
+}
+
+export function getStoredToken(): string {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(TOKEN_STORAGE_KEY) || "";
+}
+
+export function setStoredToken(token: string): void {
+  if (typeof window === "undefined") return;
+  if (token) {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+  window.dispatchEvent(new Event(TOKEN_CHANGE_EVENT));
+}
+
+export function subscribeTokenChange(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", listener);
+  window.addEventListener(TOKEN_CHANGE_EVENT, listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener(TOKEN_CHANGE_EVENT, listener);
+  };
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  token?: string;
+  body?: unknown;
+  query?: Record<string, string | number | undefined | null>;
+  signal?: AbortSignal;
+  cache?: RequestCache;
+}
+
+function buildQueryString(
+  query?: Record<string, string | number | undefined | null>
+): string {
+  if (!query) return "";
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") {
+      params.set(key, String(value));
+    }
+  }
+  const serialized = params.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== "object") return fallback;
+  const record = payload as Record<string, unknown>;
+  if (typeof record.detail === "string") return record.detail;
+  if (record.detail && typeof record.detail === "object") {
+    const nested = record.detail as Record<string, unknown>;
+    if (typeof nested.message === "string") return nested.message;
+    if (typeof nested.minimum_bid_minor === "number") {
+      return `Giá bid tối thiểu tiếp theo là ${formatVnd(nested.minimum_bid_minor)}.`;
+    }
+  }
+  if (typeof record.message === "string") return record.message;
+  return fallback;
+}
+
+async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = "GET", token, body, query, signal, cache } = options;
+  const baseUrl = getApiBaseUrl();
+  const url = `${baseUrl}${path}${buildQueryString(query)}`;
+
+  const headers: Record<string, string> = {};
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
+    cache,
+  });
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  const isJson = contentType.includes("application/json");
+  const payload = isJson ? await response.json().catch(() => null) : await response.text().catch(() => null);
+
+  if (!response.ok) {
+    const fallback = `Yêu cầu thất bại (${response.status})`;
+    const detail =
+      payload && typeof payload === "object" && "detail" in payload
+        ? (payload as { detail: unknown }).detail
+        : payload;
+    throw new ApiError(extractErrorMessage(payload, fallback), response.status, detail);
+  }
+
+  return payload as T;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Meta & Health                                                              */
+/* -------------------------------------------------------------------------- */
+
+export function getHealth(signal?: AbortSignal) {
+  return apiRequest<HealthResponse>("/health", { signal, cache: "no-store" });
+}
+
+export function getHealthReady(signal?: AbortSignal) {
+  return apiRequest<HealthReadyResponse>("/health/ready", {
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function getApiMeta(signal?: AbortSignal) {
+  return apiRequest<ApiMetaResponse>("/api/v1", { signal });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Auth                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export function registerAccount(payload: RegisterRequest) {
+  return apiRequest<AuthTokenResponse>("/api/v1/auth/register", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function loginAccount(payload: LoginRequest) {
+  return apiRequest<AuthTokenResponse>("/api/v1/auth/login", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function getMe(token: string, signal?: AbortSignal) {
+  return apiRequest<AuthMeResponse>("/api/v1/auth/me", {
+    token,
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function logoutAccount(token: string) {
+  return apiRequest<void>("/api/v1/auth/logout", {
+    method: "POST",
+    token,
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Blindbox                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export function listBlindboxes(
+  params?: { limit?: number; offset?: number },
+  signal?: AbortSignal
+) {
+  return apiRequest<BlindboxListResponse>("/api/v1/blindboxes", {
+    query: { limit: params?.limit, offset: params?.offset },
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function createBlindboxCart() {
+  return apiRequest<CreateCartResponse>("/api/v1/blindboxes/carts", {
+    method: "POST",
+  });
+}
+
+export function addBlindboxCartItem(
+  cartId: string,
+  guestToken: string,
+  payload: AddCartItemRequest
+) {
+  return apiRequest<AddCartItemResponse>(
+    `/api/v1/blindboxes/carts/${encodeURIComponent(cartId)}/items`,
+    {
+      method: "POST",
+      query: { guest_token: guestToken },
+      body: payload,
+    }
+  );
+}
+
+export function checkoutBlindbox(token: string, payload: CheckoutRequest) {
+  return apiRequest<CheckoutResponse>("/api/v1/blindboxes/checkout", {
+    method: "POST",
+    token,
+    body: payload,
+  });
+}
+
+export function simulateBlindboxPayment(
+  token: string,
+  attemptId: string,
+  payload: SimulatePaymentRequest
+) {
+  return apiRequest<SimulatePaymentResponse>(
+    `/api/v1/blindboxes/payment-attempts/${encodeURIComponent(attemptId)}/simulate`,
+    {
+      method: "POST",
+      token,
+      body: payload,
+    }
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Auctions                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export function listAuctions(
+  params?: { limit?: number; offset?: number },
+  signal?: AbortSignal
+) {
+  return apiRequest<AuctionListResponse>("/api/v1/auctions", {
+    query: { limit: params?.limit, offset: params?.offset },
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function getAuctionDetail(auctionSessionId: string, signal?: AbortSignal) {
+  return apiRequest<AuctionDetail>(
+    `/api/v1/auctions/${encodeURIComponent(auctionSessionId)}`,
+    {
+      signal,
+      cache: "no-store",
+    }
+  );
+}
+
+export function placeAuctionBid(
+  token: string,
+  auctionSessionId: string,
+  payload: PlaceBidRequest
+) {
+  return apiRequest<PlaceBidResponse>(
+    `/api/v1/auctions/${encodeURIComponent(auctionSessionId)}/bids`,
+    {
+      method: "POST",
+      token,
+      body: payload,
+    }
+  );
+}
+
+export function settleAuction(token: string, auctionSessionId: string) {
+  return apiRequest<SettleAuctionResponse>(
+    `/api/v1/auctions/${encodeURIComponent(auctionSessionId)}/settle`,
+    {
+      method: "POST",
+      token,
+    }
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Categories & Role Workflows                                                */
+/* -------------------------------------------------------------------------- */
+
+export function listCategories(signal?: AbortSignal) {
+  return apiRequest<CategoryListResponse>("/api/v1/categories", { signal });
+}
+
+export function listBuyerOrders(token: string, signal?: AbortSignal) {
+  return apiRequest<BuyerOrderListResponse>("/api/v1/buyer/orders", {
+    token,
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function onboardSeller(token: string, payload: SellerOnboardingRequest) {
+  return apiRequest<SellerOnboardingResponse>("/api/v1/seller/onboarding", {
+    method: "POST",
+    token,
+    body: payload,
+  });
+}
+
+export function createSellerListing(
+  token: string,
+  payload: CreateSellerListingRequest
+) {
+  return apiRequest<CreateSellerListingResponse>("/api/v1/seller/listings", {
+    method: "POST",
+    token,
+    body: payload,
+  });
+}
+
+export function listSellerListings(token: string, signal?: AbortSignal) {
+  return apiRequest<SellerListingListResponse>("/api/v1/seller/listings", {
+    token,
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function listModerationListings(token: string, signal?: AbortSignal) {
+  return apiRequest<ModerationListingListResponse>("/api/v1/moderation/listings", {
+    token,
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function reviewModerationListing(
+  token: string,
+  listingId: string,
+  payload: ReviewModerationListingRequest
+) {
+  return apiRequest<ReviewModerationListingResponse>(
+    `/api/v1/moderation/listings/${encodeURIComponent(listingId)}/review`,
+    {
+      method: "POST",
+      token,
+      body: payload,
+    }
+  );
+}
+
+export function listShopInventory(token: string, signal?: AbortSignal) {
+  return apiRequest<ShopInventoryListResponse>("/api/v1/shop/inventory", {
+    token,
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function adjustShopInventory(
+  token: string,
+  skuId: string,
+  payload: AdjustInventoryRequest
+) {
+  return apiRequest<AdjustInventoryResponse>(
+    `/api/v1/shop/inventory/${encodeURIComponent(skuId)}/adjust`,
+    {
+      method: "POST",
+      token,
+      body: payload,
+    }
+  );
+}
+
+export function listShopOrders(token: string, signal?: AbortSignal) {
+  return apiRequest<ShopOrderListResponse>("/api/v1/shop/orders", {
+    token,
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function createShopShipment(
+  token: string,
+  orderId: string,
+  payload: CreateShipmentRequest
+) {
+  return apiRequest<CreateShipmentResponse>(
+    `/api/v1/shop/orders/${encodeURIComponent(orderId)}/shipment`,
+    {
+      method: "POST",
+      token,
+      body: payload,
+    }
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Authorization Checks                                                       */
+/* -------------------------------------------------------------------------- */
+
+export function checkShopAuthorization(token: string, signal?: AbortSignal) {
+  return apiRequest<AuthorizationCheckResponse>(
+    "/api/v1/shop/authorization-check",
+    { token, signal, cache: "no-store" }
+  );
+}
+
+export function checkModerationAuthorization(
+  token: string,
+  signal?: AbortSignal
+) {
+  return apiRequest<AuthorizationCheckResponse>(
+    "/api/v1/moderation/authorization-check",
+    { token, signal, cache: "no-store" }
+  );
+}
+
+export function checkAdminAuthorization(token: string, signal?: AbortSignal) {
+  return apiRequest<AuthorizationCheckResponse>(
+    "/api/v1/admin/authorization-check",
+    { token, signal, cache: "no-store" }
+  );
+}
