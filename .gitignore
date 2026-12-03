@@ -42,3 +42,6 @@ __pycache__/
 Thumbs.db
 *.swp
 *.swo
+
+# Local attachment image, never commit
+/apps/web/image.png
