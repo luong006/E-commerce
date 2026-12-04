@@ -14,6 +14,7 @@ export function ShoppingProductDetail({ productId }: { productId: string }) {
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [stars, setStars] = useState(5);
+  const [reviewFilter, setReviewFilter] = useState(0);
   const [comment, setComment] = useState("");
   const [reviewLoading, setReviewLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -39,6 +40,8 @@ export function ShoppingProductDetail({ productId }: { productId: string }) {
 
   const selectedImage = product.images[activeImage]?.url ?? "/images/collection-accessories.png";
   const reviews = product.reviews ?? [];
+  const visibleReviews = reviewFilter ? reviews.filter((review) => review.stars === reviewFilter) : reviews;
+  const reviewCounts = [5, 4, 3, 2, 1].map((value) => ({ stars: value, count: reviews.filter((review) => review.stars === value).length }));
   const stock = product.available_quantity;
 
   async function submitReview(event: FormEvent<HTMLFormElement>) {
@@ -75,6 +78,7 @@ export function ShoppingProductDetail({ productId }: { productId: string }) {
           <div className="shopping-detail-rating"><span>★★★★★</span><b>{product.rating_average.toFixed(1)}</b><a href="#shopping-reviews">{product.review_count} đánh giá</a><i /> <span>Đã kiểm tra mô tả</span></div>
           <div className="shopping-detail-price">{formatVnd(product.price_minor)}</div>
           <div className="shopping-detail-facts"><div><span>Tình trạng</span><strong>{product.condition_code.replaceAll("_", " ")}</strong></div><div><span>Người bán</span><strong>{product.seller_name}</strong></div><div><span>Kho</span><strong>{stock > 0 ? `Còn ${stock}` : "Tạm hết hàng"}</strong></div></div>
+          <div className="shopping-detail-delivery"><div><span>Vận chuyển</span><strong>Phí hiển thị tại bước thanh toán</strong></div><div><span>Phụ kiện đi kèm</span><strong>{product.included_items ?? "Theo hình ảnh và mô tả sản phẩm"}</strong></div></div>
           <div className="shopping-detail-disclosure"><strong>Mô tả tình trạng</strong><p>{product.defects_disclosure ?? "Không khai báo khuyết điểm riêng."}</p><small>Hãy xem ảnh và mô tả kỹ trước khi đặt hàng. Hàng đã qua sử dụng có thể có dấu vết theo thời gian.</small></div>
           <label className="shopping-detail-quantity"><span>Số lượng</span><div><button disabled={quantity <= 1} onClick={() => setQuantity((value) => Math.max(1, value - 1))}>−</button><b>{quantity}</b><button disabled={quantity >= stock} onClick={() => setQuantity((value) => Math.min(stock, value + 1))}>+</button></div></label>
           <div className="shopping-detail-actions"><button type="button" className="h2h-btn h2h-btn-outline" disabled={stock < 1} onClick={() => void addProduct(product.id, quantity)}>Thêm vào giỏ</button><button type="button" className="h2h-btn h2h-btn-obsidian" disabled={stock < 1} onClick={async () => { await addProduct(product.id, quantity); openDrawer(); }}>Mua hàng</button></div>
@@ -82,10 +86,14 @@ export function ShoppingProductDetail({ productId }: { productId: string }) {
         </div>
       </section>
 
-      <section className="shopping-description-section h2h-container"><div className="shopping-section-heading"><div><span className="h2h-eyebrow">ITEM NOTES</span><h2>Chi tiết sản phẩm</h2></div></div><p>{product.description}</p><dl><div><dt>Danh mục</dt><dd>{product.category_name}</dd></div><div><dt>Tình trạng</dt><dd>{product.condition_code.replaceAll("_", " ")}</dd></div><div><dt>Phụ kiện đi kèm</dt><dd>{product.included_items ?? "Theo hình ảnh và mô tả."}</dd></div></dl></section>
+      <section className="shopping-description-section h2h-container"><div className="shopping-section-heading"><div><span className="h2h-eyebrow">ITEM NOTES</span><h2>Chi tiết sản phẩm</h2></div></div><p>{product.description}</p><dl><div><dt>Danh mục</dt><dd>{product.category_name}</dd></div><div><dt>Tình trạng</dt><dd>{product.condition_code.replaceAll("_", " ")}</dd></div><div><dt>Phụ kiện đi kèm</dt><dd>{product.included_items ?? "Theo hình ảnh và mô tả."}</dd></div><div><dt>Khuyết điểm</dt><dd>{product.defects_disclosure ?? "Không khai báo khuyết điểm riêng."}</dd></div></dl></section>
 
-      <section id="shopping-reviews" className="shopping-reviews-section"><div className="h2h-container"><div className="shopping-section-heading"><div><span className="h2h-eyebrow">COMMUNITY NOTES</span><h2>Đánh giá sản phẩm</h2></div></div><div className="shopping-review-summary"><strong>{product.rating_average.toFixed(1)}</strong><span>★★★★★<small>{product.review_count} đánh giá</small></span><div>{[5, 4, 3, 2, 1].map((value) => <div key={value}><span>{value} sao</span><progress max={product.review_count || 1} value={reviews.filter((review) => review.stars === value).length} /></div>)}</div></div>
-        <div className="shopping-review-columns"><div className="shopping-review-list">{reviews.length ? reviews.map((review) => <article key={review.id}><div><strong>{review.buyer_name}</strong><time>{new Date(review.created_at).toLocaleDateString("vi-VN")}</time></div><span className="shopping-review-stars">{"★".repeat(review.stars)}{"☆".repeat(5 - review.stars)}</span><p>{review.comment}</p><small>Đã mua hàng</small></article>) : <div className="shopping-empty-reviews">Chưa có đánh giá. Người mua đã xác nhận đơn có thể để lại nhận xét tại đây.</div>}</div>
+      <section id="shopping-reviews" className="shopping-reviews-section"><div className="h2h-container"><div className="shopping-section-heading"><div><span className="h2h-eyebrow">COMMUNITY NOTES</span><h2>Đánh giá sản phẩm</h2></div></div><div className="shopping-review-summary"><strong>{product.rating_average.toFixed(1)}</strong><span>★★★★★<small>{product.review_count} đánh giá</small></span><div>{reviewCounts.map(({ stars: value, count: starCount }) => <div key={value}><span>{value} sao</span><progress max={product.review_count || 1} value={starCount} /></div>)}</div></div>
+        <div className="shopping-review-filters" aria-label="Lọc đánh giá theo số sao">
+          <button type="button" className={reviewFilter === 0 ? "active" : ""} aria-pressed={reviewFilter === 0} onClick={() => setReviewFilter(0)}>Tất cả ({reviews.length})</button>
+          {reviewCounts.map(({ stars: value, count: starCount }) => <button type="button" key={value} className={reviewFilter === value ? "active" : ""} aria-pressed={reviewFilter === value} onClick={() => setReviewFilter(value)}>{value} sao ({starCount})</button>)}
+        </div>
+        <div className="shopping-review-columns"><div className="shopping-review-list">{visibleReviews.length ? visibleReviews.map((review) => <article key={review.id}><div><strong>{review.buyer_name}</strong><time>{new Date(review.created_at).toLocaleDateString("vi-VN")}</time></div><span className="shopping-review-stars">{"★".repeat(review.stars)}{"☆".repeat(5 - review.stars)}</span><p>{review.comment}</p><small>Đã mua hàng</small></article>) : <div className="shopping-empty-reviews">{reviews.length ? "Chưa có đánh giá ở mức sao này." : "Chưa có đánh giá. Người mua đã xác nhận đơn có thể để lại nhận xét tại đây."}</div>}</div>
           <form className="shopping-review-form" onSubmit={submitReview}><h3>Viết đánh giá</h3><span>Chỉ tài khoản có đơn hàng hợp lệ mới được gửi đánh giá.</span><div className="shopping-star-picker" role="radiogroup" aria-label="Chọn số sao">{[1, 2, 3, 4, 5].map((value) => <button key={value} type="button" aria-label={`${value} sao`} aria-pressed={stars === value} onClick={() => setStars(value)}>{value <= stars ? "★" : "☆"}</button>)}</div><textarea value={comment} onChange={(event) => setComment(event.target.value)} minLength={2} maxLength={4000} placeholder="Chia sẻ tình trạng và trải nghiệm nhận hàng..." required /><button className="h2h-btn h2h-btn-obsidian h2h-btn-full" disabled={reviewLoading}>{reviewLoading ? "Đang gửi..." : "Gửi đánh giá"}</button></form>
         </div>
       </div></section>

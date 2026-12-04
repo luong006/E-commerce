@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import {
   addShoppingCartItem,
   checkoutShopping,
@@ -30,6 +31,7 @@ interface ShoppingStoreValue {
   loading: boolean;
   checkoutLoading: boolean;
   drawerOpen: boolean;
+  refreshCart: () => Promise<void>;
   checkoutResult: ShoppingCheckoutResponse | null;
   confirmedResult: { order_status: string; payment_status: string } | null;
   openDrawer: () => void;
@@ -37,7 +39,7 @@ interface ShoppingStoreValue {
   addProduct: (productId: string, quantity?: number) => Promise<void>;
   updateQuantity: (productId: string, quantity: number) => Promise<void>;
   removeProduct: (productId: string) => Promise<void>;
-  checkout: (address: Record<string, unknown>, paymentMethod: "cod" | "bank_transfer") => Promise<void>;
+  checkout: (address: Record<string, unknown>, paymentMethod: "cod" | "bank_transfer", selectedProductIds?: string[]) => Promise<void>;
   confirmOrder: () => Promise<void>;
   clearResult: () => void;
 }
@@ -136,26 +138,31 @@ export function ShoppingStoreProvider({ children }: { children: ReactNode }) {
     }
   }, [ensureSession, notify, refreshCart]);
 
-  const checkout = useCallback(async (address: Record<string, unknown>, paymentMethod: "cod" | "bank_transfer") => {
+  const checkout = useCallback(async (address: Record<string, unknown>, paymentMethod: "cod" | "bank_transfer", selectedProductIds?: string[]) => {
     if (!user || !token) {
       setAuthModalOpen(true);
       notify("info", "Đăng nhập để tiếp tục đặt hàng; giỏ hàng được giữ lại.");
       return;
     }
-    if (!lines.length) {
+    const checkoutLines = selectedProductIds === undefined
+      ? lines
+      : lines.filter((line) => selectedProductIds.includes(line.product.id));
+    if (!checkoutLines.length) {
       notify("error", "Giỏ Mua sắm đang trống.");
       return;
     }
     setCheckoutLoading(true);
     try {
       const active = await ensureSession();
-      const shippingMinor = subtotalMinor > 500000 ? 0 : 30000;
+      const checkoutSubtotal = checkoutLines.reduce((sum, line) => sum + line.product.price_minor * line.quantity, 0);
+      const shippingMinor = checkoutSubtotal > 500000 ? 0 : 30000;
       const result = await checkoutShopping(token, {
         cart_id: active.cartId,
         guest_token: active.guestToken,
         shipping_address: address,
         shipping_minor: shippingMinor,
         payment_method: paymentMethod,
+        ...(selectedProductIds?.length ? { selected_product_ids: selectedProductIds } : {}),
       });
       setCheckoutResult(result);
       setConfirmedResult(null);
@@ -166,7 +173,7 @@ export function ShoppingStoreProvider({ children }: { children: ReactNode }) {
     } finally {
       setCheckoutLoading(false);
     }
-  }, [ensureSession, lines.length, notify, refreshCart, setAuthModalOpen, subtotalMinor, token, user]);
+  }, [ensureSession, lines, notify, refreshCart, setAuthModalOpen, token, user]);
 
   const confirmOrder = useCallback(async () => {
     if (!checkoutResult || !token) return;
@@ -192,8 +199,8 @@ export function ShoppingStoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ShoppingStoreValue>(() => ({
     lines, count, subtotalMinor, loading, checkoutLoading, drawerOpen, checkoutResult, confirmedResult,
-    openDrawer, closeDrawer, addProduct, updateQuantity, removeProduct, checkout, confirmOrder, clearResult,
-  }), [lines, count, subtotalMinor, loading, checkoutLoading, drawerOpen, checkoutResult, confirmedResult, openDrawer, closeDrawer, addProduct, updateQuantity, removeProduct, checkout, confirmOrder, clearResult]);
+    openDrawer, closeDrawer, refreshCart, addProduct, updateQuantity, removeProduct, checkout, confirmOrder, clearResult,
+  }), [lines, count, subtotalMinor, loading, checkoutLoading, drawerOpen, checkoutResult, confirmedResult, openDrawer, closeDrawer, refreshCart, addProduct, updateQuantity, removeProduct, checkout, confirmOrder, clearResult]);
 
   return <ShoppingStore.Provider value={value}>{children}<ShoppingCartDrawer /></ShoppingStore.Provider>;
 }
@@ -235,7 +242,7 @@ function ShoppingCartDrawer() {
       <button className="shopping-cart-backdrop" onClick={closeDrawer} aria-label="Đóng giỏ" tabIndex={drawerOpen ? 0 : -1} />
       <aside className="shopping-cart-panel" role="dialog" aria-modal="true" aria-label="Giỏ hàng Mua sắm">
         <header className="shopping-cart-header">
-          <div><span className="h2h-eyebrow">H2H MUA SẮM</span><h2>Giỏ hàng <small>{count}</small></h2></div>
+          <div><span className="h2h-eyebrow">H2H MUA SẮM</span><h2>Giỏ hàng <small>{count}</small></h2><Link className="shopping-cart-full-link" href="/shopping/cart">Mở trang giỏ đầy đủ →</Link></div>
           <button type="button" className="h2h-close-btn" onClick={closeDrawer} aria-label="Đóng giỏ hàng">×</button>
         </header>
         {checkoutResult ? (

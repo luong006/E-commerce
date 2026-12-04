@@ -286,3 +286,38 @@ This checkpoint records work completed after the preceding handoff section. It d
 3. Configure local API CORS for the chosen frontend port before repeating browser integration. Keep `DATABASE_URL` pointed at a disposable/local database; do not infer this from `.env` without checking the target safely.
 4. Browser/mobile QA is still needed for the shared checkout in both product areas, guest cart persistence, reviews, category and price combinations, room deposits, timer reset and next-lot gating.
 5. Review the existing public policy copy for escrow/provider/inspection claims against the actual demo-only implementation before public use. Production migrations/deploy hashes remain unverified.
+
+### Production Blindbox Mismatch - 2026-12-04
+
+- Browser-checked `https://ecommerce-seven-tau-47.vercel.app/blindbox` after the latest source commit. The deployed page renders the manual price controls and quick categories, but the catalog contains only the two legacy products `Midnight Collection Blindbox` and `Spring Garden Blindbox`.
+- In the production filter drawer, quick category counts for Quần áo, Giày, Đồ chơi and Trang sức are all `0`; only the legacy `Blindbox` category has 2 products. Thus the interface shell exists but the live customer experience does not yet match the intended multi-category secondhand/recycled Blindbox catalog.
+- Local source now contains the 100-item/10-category Blindbox seed and a sneaker matching Giày. The production database has not been seeded or otherwise modified. Do not run `seed_blindboxes()` against Render without explicit owner approval and a reviewed, safe deployment/data plan.
+- Current Git observation: `main` and `origin/main` both point to `6d329e5`, working tree clean. This does not independently confirm the exact Vercel/Render deployment hashes. Next required gate is owner approval for a targeted production data rollout, then verify category/product counts and filters on the public URL.
+
+## Shopping Reference Alignment - 2026-12-04
+
+Owner asked for a detailed comparison against all nine images in `docs/references/shopping-ui/`. The public `/shopping` page was also checked: its browser requests to Render are blocked by CORS (`https://ecommerce-seven-tau-47.vercel.app` is missing from the API `CORS_ORIGINS` response). This prevents real catalog/cart integration QA on production; it is separate from the UI implementation.
+
+### Reference-to-implementation comparison
+
+| Reference | Expected information hierarchy | Current local implementation / remaining caveat |
+|---|---|---|
+| `01-home-and-categories.png` and `09-shopping-landing.png` | Campaign banner with secondary promo areas, service shortcuts, image-led category grid, then product sections | Replaced the editorial hero with a two-part campaign banner and two H2H promo tiles; added a four-item shortcut strip and ten image-led category tiles. Uses project-owned `/images/cat-*.jpg` assets and H2H palette, not Shopee artwork. |
+| `02-top-products.png` | Horizontal product rail with image, title, price and quick action | Added “Hàng mới lên kệ” rail from actual API products in published order. No fake sale prices, sold counts or discount badges because the API does not provide them. |
+| `03-product-discovery.png` | Featured store/promotion block, recommendations, then discovery list | Added an H2H curated band, a second “Gợi ý thêm” rail when there are more than six actual products, and retained search/price/category discovery below. Recommendations are generic catalog continuation, not personalized ranking. |
+| `04-product-detail.png` | Gallery and thumbnails, title, star rating, price, seller, shipping, choices, quantity and purchase actions | Product detail already had image gallery, title, rating, price, seller, condition, stock, add/buy actions; this pass added explicit shipping-at-checkout and included-items rows. Product variants/coupon selection are not modeled for re-commerce products, so no fake choices are shown. |
+| `05-product-description.png` | Separate product metadata and full description after purchase summary | Retained the dedicated detail section and added an explicit defects row alongside category, condition and included items. |
+| `06-reviews.png` | Average score, star distribution, star filters, review list and submission | Added functional All/1–5-star filters using actual review rows/counts. Review submission remains restricted by backend qualifying-purchase checks. Review photos/videos are not part of the current review schema. |
+| `07-cart.png` and `08-cart-summary.png` | Seller groups, item selection, unit price, quantity, line total, remove, voucher and persistent total/buy action | Added `/shopping/cart` with seller grouping, select all/seller/item, quantity controls, remove, selected subtotal/shipping/total and sticky buy bar. No voucher entry/discount is enabled because there is no voucher backend contract. |
+
+### Backend/cart contract
+
+- `POST /api/v1/shopping/checkout` accepts optional `selected_product_ids`; when omitted, behavior remains checkout-all for the drawer/older client. When supplied, it validates that all selected products belong to the cart, checks/reserves only those items, deletes only purchased cart lines, and leaves unselected lines intact.
+- Added regression `test_checkout_only_consumes_selected_cart_products` for partial checkout and remaining cart contents. Backend full suite now passes **29 tests**.
+- Frontend cart route calls the same `CheckoutPanel` used by Blindbox and retains the re-commerce-specific API/order domain.
+
+### Verification and limitations
+
+- Frontend `npm run lint` and `npm run build`: PASS; route `/shopping/cart` is generated. Five `<img>` optimization warnings remain on remote/runtime product images.
+- Browser QA with local mocked API data: landing rendered 10 categories, 10 cards across product rails and 10 discovery cards; no horizontal overflow at 1440px or 390px. Product detail review filtering reduced the visible list to the selected rating; mobile detail had no horizontal overflow. Cart showed two seller-cart lines, selection updated total to 214,000 + 30,000 VND, shared guest checkout showed the same selected subtotal, and mobile cart/checkout had no horizontal overflow. No order was submitted.
+- Live production `/shopping` still cannot load categories/products because Render CORS rejects the Vercel origin. Fix the Render `CORS_ORIGINS` setting and verify product seed before claiming this design/data is live. No production config, migration, seed or order was changed during this pass.

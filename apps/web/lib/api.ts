@@ -572,7 +572,7 @@ export function deleteShoppingCartItem(cartId: string, guestToken: string, produ
   );
 }
 
-export function checkoutShopping(token: string, payload: { cart_id: string; guest_token: string; shipping_address: Record<string, unknown>; shipping_minor: number; payment_method: "cod" | "bank_transfer" }) {
+export function checkoutShopping(token: string, payload: { cart_id: string; guest_token: string; shipping_address: Record<string, unknown>; shipping_minor: number; payment_method: "cod" | "bank_transfer"; selected_product_ids?: string[] }) {
   return apiRequest<ShoppingCheckoutResponse>("/api/v1/shopping/checkout", { method: "POST", token, body: payload });
 }
 

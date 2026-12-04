@@ -132,3 +132,51 @@ def test_cod_order_is_not_marked_paid_at_checkout_confirmation(shopping_api):
     result = client.post(f"/api/v1/shopping/orders/{checkout.json()['order_id']}/confirm", headers=headers)
     assert result.status_code == 200
     assert result.json()["payment_status"] == "due_on_delivery"
+
+
+def test_checkout_only_consumes_selected_cart_products(shopping_api):
+    client, engine, product_id, headers = shopping_api
+    with Session(engine) as db:
+        first_product = db.get(RecommerceProduct, UUID(product_id))
+        second_product = RecommerceProduct(
+            seller_profile_id=first_product.seller_profile_id,
+            category_id=first_product.category_id,
+            title="Túi vải tái chế",
+            slug="tui-vai-tai-che-selected-checkout",
+            description="Túi từ vải tái sử dụng.",
+            condition_code="upcycled",
+            price_minor=120000,
+            stock_quantity=2,
+            reserved_quantity=0,
+            status="active",
+            published_at=datetime.now(timezone.utc),
+        )
+        db.add(second_product)
+        db.commit()
+        second_product_id = str(second_product.id)
+
+    cart = client.post("/api/v1/blindboxes/carts").json()
+    for selected_product_id in (product_id, second_product_id):
+        added = client.post("/api/v1/shopping/cart/items", json={
+            "cart_id": cart["cart_id"], "guest_token": cart["guest_token"],
+            "product_id": selected_product_id, "quantity": 1,
+        })
+        assert added.status_code == 201
+
+    checkout = client.post("/api/v1/shopping/checkout", headers=headers, json={
+        "cart_id": cart["cart_id"],
+        "guest_token": cart["guest_token"],
+        "shipping_address": {"address_line": "Test address"},
+        "shipping_minor": 0,
+        "payment_method": "cod",
+        "selected_product_ids": [product_id],
+    })
+    assert checkout.status_code == 201, checkout.text
+    assert checkout.json()["total_minor"] == 250000
+
+    remaining = client.get("/api/v1/shopping/cart", params={
+        "cart_id": cart["cart_id"], "guest_token": cart["guest_token"],
+    })
+    assert remaining.status_code == 200
+    assert remaining.json()["count"] == 1
+    assert remaining.json()["items"][0]["product"]["id"] == second_product_id

@@ -45,6 +45,7 @@ class ShoppingCheckoutRequest(BaseModel):
     shipping_address: dict[str, object]
     shipping_minor: int = Field(default=30000, ge=0)
     payment_method: str = Field(pattern="^(cod|bank_transfer)$")
+    selected_product_ids: list[uuid.UUID] | None = None
 
 
 class ReviewRequest(BaseModel):
@@ -216,9 +217,18 @@ def delete_shopping_cart_item(product_id: uuid.UUID, cart_id: uuid.UUID = Query(
 @router.post("/checkout", status_code=status.HTTP_201_CREATED)
 def shopping_checkout(payload: ShoppingCheckoutRequest, current: CurrentUser = Depends(get_current_user), db: Session = Depends(get_session)):
     cart = _get_guest_cart(db, payload.cart_id, payload.guest_token)
-    items = db.execute(select(RecommerceCartItem).where(RecommerceCartItem.cart_id == cart.id).order_by(RecommerceCartItem.product_id).with_for_update()).scalars().all()
+    items_query = select(RecommerceCartItem).where(RecommerceCartItem.cart_id == cart.id)
+    selected_ids = payload.selected_product_ids
+    if selected_ids is not None:
+        selected_ids = list(dict.fromkeys(selected_ids))
+        if not selected_ids:
+            raise HTTPException(status_code=400, detail="Select at least one cart item")
+        items_query = items_query.where(RecommerceCartItem.product_id.in_(selected_ids))
+    items = db.execute(items_query.order_by(RecommerceCartItem.product_id).with_for_update()).scalars().all()
     if not items:
         raise HTTPException(status_code=400, detail="Shopping cart is empty")
+    if selected_ids is not None and len(items) != len(selected_ids):
+        raise HTTPException(status_code=400, detail="One or more selected products are not in this cart")
 
     now = datetime.now(timezone.utc)
     products: list[tuple[RecommerceCartItem, RecommerceProduct]] = []
