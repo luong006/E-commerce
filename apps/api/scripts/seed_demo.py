@@ -23,6 +23,7 @@ from app.db.models.blindbox import (
     ShopInventory,
 )
 from app.db.models.identity import SellerProfile, User
+from app.db.models.marketplace import RecommerceProduct, RecommerceProductImage
 from app.db.session import get_engine
 
 
@@ -101,7 +102,7 @@ CATALOG_DATA: list[dict[str, object]] = [
             ("ao-len-cardigan-80s", "Áo Len Cardigan Dệt Kim Thập Niên 80"),
             ("hoodie-streetwear-wash-2hand", "Áo Hoodie Streetwear Wash Bạc Tự Nhiên"),
             ("ao-polo-the-thao-vintage", "Áo Polo Thể Thao Cổ Điển Tuyển Chọn"),
-            ("set-day-lung-da-bo-2hand", "Set Tất & Dây Lưng Da Bò Secondhand"),
+            ("giay-sneaker-vai-canvas-2hand", "Giày Sneaker Canvas Secondhand Tuyển Chọn"),
         ],
     },
     {
@@ -673,13 +674,68 @@ def seed_auctions(db: Session) -> int:
     return count
 
 
+def seed_shopping_products(db: Session) -> int:
+    prerequisite_changes = seed_blindboxes(db) + seed_auctions(db)
+    seller_user = db.execute(select(User).where(User.email_normalized == "demo.seller@example.test")).scalar_one_or_none()
+    if seller_user is None:
+        return prerequisite_changes
+    seller = db.execute(select(SellerProfile).where(SellerProfile.user_id == seller_user.id)).scalar_one_or_none()
+    if seller is None:
+        return prerequisite_changes
+
+    demo_products = [
+        ("trang-suc-tai-che", "Nhẫn bạc 925 tái chế thủ công", "nhan-bac-925-tai-che-demo", "Nhẫn bạc tuyển chọn, làm sạch siêu âm và giữ patina tự nhiên.", "used_good", "Xước dăm nhẹ mặt trong.", 320000, "/images/collection-accessories.png"),
+        ("do-choi-retro", "Mô hình đồ chơi retro tuyển chọn", "mo-hinh-do-choi-retro-demo", "Mô hình sưu tầm secondhand, vệ sinh từng chi tiết trước khi giao.", "used_good", "Thiếu hộp gốc; phụ kiện đủ theo mô tả.", 280000, "/images/collection-blindbox.png"),
+        ("thoi-trang-vintage", "Áo khoác streetwear vintage", "ao-khoac-streetwear-vintage-demo", "Áo khoác 2Hand đã giặt hấp, kiểm tra đường may và khóa kéo.", "used_good", "Bo tay có dấu hiệu sử dụng nhẹ.", 390000, "/images/collection-sneakers.png"),
+        ("tui-denim-da-tai-che", "Túi patchwork denim tái chế", "tui-patchwork-denim-demo", "Túi may ghép từ denim cũ tuyển chọn, mỗi chiếc có vân vải riêng.", "upcycled", "Màu wash không đồng nhất do vật liệu tái sử dụng.", 450000, "/images/collection-accessories.png"),
+        ("dong-ho-kinh-mat", "Đồng hồ cổ điển đã kiểm tra", "dong-ho-co-dien-demo", "Đồng hồ vintage được kiểm tra vận hành cơ bản trước khi đăng bán.", "used_good", "Dây có vết xước nhỏ; sai số tùy tình trạng máy.", 720000, "/images/auction-camera.png"),
+        ("cong-nghe-retro", "Máy chơi game cầm tay retro", "may-game-cam-tay-retro-demo", "Máy cầm tay đã test màn hình, phím và cổng sạc.", "used_good", "Vỏ trầy nhẹ ở cạnh; không kèm hộp.", 1250000, "/images/auction-handheld.png"),
+        ("gom-su-decor", "Bình gốm decor tuyển chọn", "binh-gom-decor-demo", "Bình gốm secondhand đã vệ sinh, phù hợp trưng bày hoặc cắm hoa khô.", "used_good", "Men có vết rạn tự nhiên; không nứt thân.", 260000, "/images/hero-editorial.png"),
+        ("sach-bang-dia-cu", "Tuyển tập sách và album cũ", "sach-album-cu-demo", "Ấn phẩm cũ được tuyển chọn và bảo quản khô thoáng.", "used_good", "Bìa có dấu thời gian, ruột còn nguyên.", 145000, "/images/journal-1.png"),
+        ("phu-kien-thu-cung-xanh", "Phụ kiện thú cưng từ vải tái chế", "phu-kien-thu-cung-tai-che-demo", "Phụ kiện may từ vải tái sinh, đã giặt sạch trước khi đóng gói.", "upcycled", "Màu vải có thể lệch nhẹ so với ảnh.", 110000, "/images/blindbox-spring.png"),
+        ("ky-vat-qua-tai-sinh", "Máy ảnh film compact vintage", "may-anh-film-vintage-demo", "Máy ảnh film compact đã kiểm tra cò và khoang pin.", "used_good", "Chưa bao gồm film; ngoại hình có dấu sử dụng.", 980000, "/images/auction-camera.png"),
+    ]
+    changed = 0
+    categories_by_slug = {str(item["slug"]): str(item["name"]) for item in CATALOG_DATA}
+    for category_slug, title, slug, description, condition, defects, price, image_url in demo_products:
+        category_name = categories_by_slug[category_slug]
+        category, _ = upsert_category(db, category_name, category_slug, is_active=True)
+        product = db.execute(select(RecommerceProduct).where(RecommerceProduct.slug == slug)).scalar_one_or_none()
+        if product is None:
+            product = RecommerceProduct(
+                seller_profile_id=seller.id,
+                category_id=category.id,
+                title=title,
+                slug=slug,
+                description=description,
+                condition_code=condition,
+                defects_disclosure=defects,
+                included_items="Xem chi tiết bộ sản phẩm trong mô tả.",
+                price_minor=price,
+                currency_code="VND",
+                stock_quantity=1,
+                reserved_quantity=0,
+                status="active",
+                published_at=datetime.now(timezone.utc),
+            )
+            db.add(product)
+            db.flush()
+            db.add(RecommerceProductImage(product_id=product.id, image_url=image_url, alt_text=title, sort_order=0))
+            changed += 2
+        elif db.execute(select(RecommerceProductImage.id).where(RecommerceProductImage.product_id == product.id)).first() is None:
+            db.add(RecommerceProductImage(product_id=product.id, image_url=image_url, alt_text=title, sort_order=0))
+            changed += 1
+    return prerequisite_changes + changed
+
+
 def main() -> None:
     engine = get_engine()
     with Session(engine) as db:
         blindbox_count = seed_blindboxes(db)
         auction_count = seed_auctions(db)
+        shopping_count = seed_shopping_products(db)
         db.commit()
-    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}")
+    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}, shopping_changes={shopping_count}")
 
 
 if __name__ == "__main__":

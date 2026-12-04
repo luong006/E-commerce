@@ -134,3 +134,155 @@ Owner-requested scope, staged so card artwork is reviewed before building the fu
 - Full backend regression passes 21/21 tests.
 - Frontend lint and production build pass after role dashboard implementation.
 - Mobile viewport automation still needs Playwright browser tooling; the CSS breakpoint for 390–760 px is implemented and pending visual automation.
+
+## Shopping and Auction Room Expansion - 2026-12-04
+
+> Status note: earlier entries above are historical checkpoints. This latest checkpoint supersedes older statements about catalog size, card schema, and which work is still pending.
+
+Owner-requested product direction:
+
+- Add a **Mua sắm** storefront for recycled and pre-owned goods. Follow the supplied Shopee reference's shopping information hierarchy (campaign/category/product rails, product detail, cart/checkout, then reviews) while retaining Hype2Hand's visual style; do not copy Shopee brand assets or exact page artwork.
+- Product detail includes images, condition/defect disclosure, seller, price, quantity, add-to-cart/buy-now, product description and star-rated buyer comments. Reviews must be linked to a completed purchase.
+- Blindbox and Mua sắm share checkout presentation and payment choices, but keep inventory and order ownership separate. Payment is demo-only until a real provider and operational process are configured. COD must not be recorded as collected funds before delivery.
+- Replace Blindbox filters with a typed price input plus ranges (<=100K, 100K–200K, 200K–500K, >500K) and categories (clothing, shoes, toys, jewelry and active catalog categories); remove the “Tồn kho nhiều” sort option.
+- Auction format becomes a room containing at least 3–4 sequential lots. Require a configurable room-entry deposit, then a configurable winning-lot deposit before that winner may bid on the next lot. Return room-entry deposits after the room closes and persist all deposit/refund events.
+- Bidding uses a server-authoritative 10–15 second countdown. Every 5 seconds the server advances callouts (current highest bid: first, second, third). Any accepted higher bid resets countdown and callout count. On the third unanswered call, close the lot to the highest bidder, pause room progression until the lot deposit is confirmed, then activate the next lot.
+
+Reference images supplied by owner, saved locally for implementation review (reference only; not production product imagery):
+
+| Reference | Image |
+|---|---|
+| Home and category grid | ![Home and categories](docs/references/shopping-ui/01-home-and-categories.png) |
+| Top products | ![Top products](docs/references/shopping-ui/02-top-products.png) |
+| Product discovery and recommendations | ![Product discovery](docs/references/shopping-ui/03-product-discovery.png) |
+| Product detail / purchase controls | ![Product detail](docs/references/shopping-ui/04-product-detail.png) |
+| Product description | ![Product description](docs/references/shopping-ui/05-product-description.png) |
+| Ratings and reviews | ![Reviews](docs/references/shopping-ui/06-reviews.png) |
+| Cart rows and quantity controls | ![Cart](docs/references/shopping-ui/07-cart.png) |
+| Cart total and buy action | ![Cart summary](docs/references/shopping-ui/08-cart-summary.png) |
+| Shopping landing layout | ![Shopping landing](docs/references/shopping-ui/09-shopping-landing.png) |
+
+## Detailed Scope and Implementation Status - 2026-12-04
+
+This is the active handoff for the owner's new three-part implementation request. Preserve the business goal and all customer-facing details below when continuing; implementation must remain backend/database-first.
+
+### Original Product Idea
+
+**Mua sắm:** Create a new storefront named exactly **Mua sắm** for recycled, upcycled, and pre-owned products. Use the supplied nine Shopee screenshots as layout/interaction references only, while retaining Hype2Hand typography, colors, product imagery, and branding. Do not copy Shopee logos, banners, or exact visual artwork.
+
+Required Mua sắm customer journey:
+
+1. A shopping landing page with category navigation, promotional/featured rows, top products, and product discovery/recommendations, following the reference hierarchy.
+2. Product cards open a detail page with image gallery, title, price, seller, actual condition, defects, included items, stock, add-to-cart and buy-now controls.
+3. Scrolling down reveals full product description and then a buyer review section with average star score, individual star ratings, comments, and review submission.
+4. Only a buyer with a qualifying purchase can submit a review. Product quantity and availability are authoritative on the backend.
+
+**Blindbox:** Remove “Tồn kho nhiều” from sort choices. Replace the old filter groups with a price section containing a manually entered amount/range and quick tiers `<=100K`, `100K–200K`, `200K–500K`, `>500K`, plus category filters for clothing, shoes, toys, jewelry and categories returned by the real catalog. Keep product randomness/seal disclosures and stock validation.
+
+**Shared checkout:** Buying a product in Mua sắm or Blindbox must lead to the same checkout presentation and same available payment methods, address/contact fields, fee breakdown, and order confirmation states. Blindbox inventory/orders and re-commerce inventory/orders remain distinct backend domains. Bank transfer QR and COD confirmation are demo flows unless a provider/courier process is configured. A COD order must say money is due at delivery, not collected at order confirmation. A user clicking “I transferred” is not proof of a real bank transaction.
+
+**Sequential auction room:** A room contains at least 3–4 lots and presents them one at a time in a defined order. Joining requires a configurable room deposit based on room/product value; record the deposit and refund it after room completion. A winner pays a configurable product deposit after a lot closes and before the next lot becomes bid-enabled. Each active lot uses a server-authoritative 10–15 second timer. Every 5 seconds announce the current highest amount as call 1, 2, then 3. Any accepted higher bid resets timer and call count. At the third unanswered call, close the lot to the highest bidder; wait for product-deposit confirmation before advancing. Record room deposits, product deposits, refunds, winning bid, and remaining order balance as durable database events.
+
+### Reference Images
+
+The nine owner-supplied screenshots are saved under `docs/references/shopping-ui/`; they are review-only reference files, not site assets:
+
+| File | Reference content |
+|---|---|
+| `01-home-and-categories.png` | Shopee-style campaign header and category grid |
+| `02-top-products.png` | Top-products/flash-sale row |
+| `03-product-discovery.png` | Product discovery and recommendations |
+| `04-product-detail.png` | Product gallery, price, variants, shipping, purchase controls |
+| `05-product-description.png` | Product details/description |
+| `06-reviews.png` | Star summary and written reviews |
+| `07-cart.png` | Cart rows, quantity and remove controls |
+| `08-cart-summary.png` | Voucher/total/buy action |
+| `09-shopping-landing.png` | Overall Mua sắm page composition |
+
+### Backend and Database Progress
+
+- Added ORM models for `RecommerceProduct`, product images, shared-cart line items, re-commerce orders/order items, and purchase-linked star reviews.
+- Added auction room, ordered room lots, room participant deposits, and append-only deposit/refund events. Existing `AuctionSession` and `Bid` remain the source of truth for each lot's bid history.
+- Extended `PaymentAttempt` to reference exactly one of Blindbox, auction, or re-commerce orders. Shipment/support retain their original two-order XOR contract.
+- Added `AuctionOrder.deposit_paid_minor` so the final order records deposit paid and payment attempts can represent the remaining balance.
+- Added FastAPI shopping endpoints for categories, searchable/price-filtered product catalog, detail/reviews, guest cart CRUD, checkout, order confirmation, and review submission restricted to buyers with a qualifying order.
+- Added FastAPI room endpoints for moderator/admin room creation, room/list/lot reads, participant join, demo entry-deposit confirmation, server clock/callout tick, room participation lookup, per-session bid gating, winner product-deposit confirmation, room progression, and simulated return of room-entry deposit after the last lot.
+- `apps/api/scripts/seed_demo.py` now owns idempotent demo seed functions for 100 Blindbox items across 10 categories, 10 auction sessions, and **10 Mua sắm product records** (one seed item per category) with images. The shopping seed function can report 20 changes because a new product and its image each count as one change; that is not 20 products. Verify exact counts through `tests/test_seed_demo.py` before changing seeds.
+- Migrations: `c43ef407ab24_add_recommerce_and_auction_rooms.py` and `8e02a0f26b7b_track_auction_lot_deposits.py`. Both were exercised on disposable SQLite, including `upgrade head`, `alembic check`, `downgrade c43ef407ab24`, and re-upgrade. Do not run these migrations against Render until owner reviews/deploys them.
+- Backend compile and regression status at this checkpoint: **27 tests passed** across database, Blindbox, seed, auctions including room deposits, auth, role workflows, cache, and shopping. Tests ran locally; no production data was changed.
+- Payment/deposit actions are explicitly simulated. No live bank verification, COD collection, escrow, or actual refund exists. The demo UI/API must keep that distinction visible.
+
+### Frontend Progress and Open Work
+
+- Added `/shopping` catalog page and product detail route/components with category and price/search controls, product information, image presentation, add-to-cart, cart drawer, COD/bank transfer demo options, and purchase-verified reviews.
+- Added shopping navigation entry and provider in the application shell.
+- Blindbox filter UI has been changed: no stock sort, price input/range options, and category aliases mapped to catalog groups. Confirm all bounds/labels match the exact requested ranges and test category matching after frontend lint is green.
+- Added `/auctions/rooms` room discovery and `/auctions/rooms/[roomId]` detail UI. Room detail displays lot order, server-persisted end time/callout, join/deposit state, bid control, winner deposit action, and a clear demo notice. It polls backend room state; the browser is not the source of timer/bid truth.
+- **Current frontend blocker:** `npm run lint` fails with 2 errors in `apps/web/components/auction-room-detail.tsx`: `Date.now()` is invoked during initial render, and participant state is synchronously cleared inside an effect. Initialize the clock with a pure value and update it from the interval; derive absent participant state from token or update state only from async callbacks. Six `<img>` optimization warnings remain in shopping components; they are warnings, but replace with `next/image` or document why remote URL handling requires plain images.
+- `npm run build` was not run after the latest room UI changes because the chained lint command stopped first. Run lint, fix the two errors, then run `npm run build` and inspect warnings.
+- Shared checkout requirement is **not fully complete**: the Blindbox and Mua sắm checkout flows currently have separate drawer implementations. They offer the same high-level COD/bank-transfer choices but have not yet been refactored to one shared checkout component/contract. Unify the visible checkout steps and payment selection without combining their distinct cart/order/inventory models.
+- No Playwright/browser QA has yet verified the new Mua sắm page, review submission, responsive layouts, room join/bid/countdown/deposit, or the full shared checkout. New API integration tests cover core backend behavior only.
+
+### Requirement-to-File Implementation Map
+
+Use this map as the concrete continuation checklist. “Implemented” means code/tests exist; it does not imply browser QA, real payment processing, or production deployment.
+
+| Original requirement | Implemented at | Current state | Exact follow-up location |
+|---|---|---|---|
+| Mua sắm navigation and storefront for recycled/used goods | `apps/web/components/site-chrome.tsx`; `apps/web/app/shopping/page.tsx`; `apps/web/components/shopping-section.tsx` | Navigation, category tiles, search/price controls, product grid and product cards exist. Reference images are in `docs/references/shopping-ui/`. | Compare campaign/category/top-product/discovery layout to refs `01`, `02`, `03`, `09`; verify API empty/loading/error states and category counts in `shopping-section.tsx`. Current seed provides **10 product records**, one per category. If coursework/demo needs a denser shelf, extend `seed_shopping_products()` in `apps/api/scripts/seed_demo.py` to add more unique products per category and update `apps/api/tests/test_seed_demo.py`. |
+| Product click opens detail with gallery, condition, seller, price, add/buy actions | `apps/web/app/shopping/[productId]/page.tsx`; `apps/web/components/shopping-product-detail.tsx`; `apps/api/app/shopping/router.py` | Detail API includes images, seller, condition/defects, included items, stock and reviews; detail route has quantity, cart and buy action. | Compare with `04` and `05`; verify missing-image/fallback, gallery interaction and mobile scroll order. Add frontend/browser test for both add and buy-now. |
+| Product description followed by star rating/comments; only buyers review | `apps/api/app/shopping/router.py` (`GET/POST .../reviews`); `RecommerceReview` in `apps/api/app/db/models/marketplace.py`; `test_shopping_mvp.py`; detail component | Purchase-linked review and duplicate-review protection exist; backend test verifies successful and non-buyer paths. | Compare with `06`; browser-test 1–5 star selection, comments, empty reviews, aggregate updates and duplicate/unauthorized errors. Confirm review display refreshes after submit. |
+| Shopping cart with quantity/remove, total and checkout | `apps/api/app/shopping/router.py`; `apps/web/components/shopping-store.tsx` (`ShoppingCartDrawer`); `apps/api/tests/test_shopping_mvp.py` | Guest cart uses shared guest cart session and backend quantity/stock checks; checkout creates separate re-commerce order/payment attempt. | Compare with `07` and `08`; verify cart survives reload/sign-in and out-of-stock changes. Validate fee totals against server response rather than only local subtotal. |
+| Blindbox remove stock sort and replace filters | `apps/web/components/blindbox-section.tsx` (`SortOption`, `PRICE_RANGE_OPTIONS`, `QUICK_CATEGORY_FILTERS`, `BlindboxFilterControls`) | `stock_desc`/“Tồn kho nhiều” was removed. Manual min/max, four price tiers, and quick categories Quần áo/Giày/Đồ chơi/Trang sức exist. | Check bounds in `matchesPriceRange()` and min/max combine logic in `filteredCatalog`; align display labels exactly with owner intent. `Giày` currently has no dedicated `sourceSlugs`, so verify there are matching product records or seed a shoes category/product. Test reset, multi-filter combination, desktop sidebar and mobile drawer. |
+| Same checkout presentation and payment choices for Blindbox and Mua sắm | Blindbox: `apps/web/components/cart-drawer.tsx`, `apps/web/components/store-context.tsx`; Mua sắm: `apps/web/components/shopping-store.tsx`; APIs: both routers | Both support COD and bank transfer/QR demo, but they have **separate drawer/forms and different markup/state handling**. Shared checkout requirement is not complete. | Extract a reusable checkout view (suggested `apps/web/components/checkout-panel.tsx`) for address, itemized summary, payment radio choices, QR, confirm state and truthful COD messaging; adapt both stores/drawers without merging order/cart models. Compare QR text/amount/order reference behavior. Test both product lines through the same component. |
+| Room contains 3–4+ sequential auction products | Models: `AuctionRoom`, `AuctionRoomLot` in `apps/api/app/db/models/marketplace.py`; migration `apps/api/alembic/versions/c43ef407ab24_add_recommerce_and_auction_rooms.py`; routes in `apps/api/app/auction/router.py`; `test_auction_mvp.py` | Room creation validates at least 3 sessions, approved listings, unique sessions, and preserves caller lot order. | Add admin workflow/UI to create rooms from approved listing sessions; current room creation is backend-only and requires `MODERATOR`/`ADMIN`. Add tests for fewer than 3, >configured max, duplicate, non-approved and already-roomed sessions. |
+| Entry deposit varies by room; refund after room | `AuctionRoom.entry_deposit_minor`; `AuctionRoomParticipant`; `AuctionRoomDepositEvent`; join/confirm/tick endpoints in `apps/api/app/auction/router.py` | Deposit amount configurable per room; explicit demo confirm; ledger records entry deposit and simulated refund after final lot. | Owner has not approved deposit tiers/formula. Add room setup policy (for example price bands) before claiming deposit is “based on value”; record actual payment-provider reference only when provider exists. Add tests for early close/cancel and unpaid/pending participants. |
+| 10–15s timer, 5s first/second/third calls, reset on accepted higher bid | `AuctionRoom.countdown_seconds`/`callout_interval_seconds`; room tick and bid code in `apps/api/app/auction/router.py`; UI in `apps/web/components/auction-room-detail.tsx` | Settings constrained to 10–15s and 3–10s; default 15/5. Accepted bids reset lot end and callout count. Third timeout closes lot to current highest bidder, or advances no-bid lot. | **Reliability gap:** `POST /rooms/{id}/tick` performs timer transitions, but at present a joined browser polls it every 2 seconds; if no client is polling, room advancement/callouts can stall. Move tick/settlement to idempotent backend scheduler/job (or another server-triggered mechanism); UI should read/poll state only. Add persistent callout history if every “lần thứ 1/2/3” must be auditable/replayable across clients. Test concurrent tick idempotency and higher bid at callout boundary. |
+| Winner deposits product before next lot; keep remaining payable balance | `AuctionRoomLot.product_deposit_minor`; `AuctionRoomDepositEvent`; `AuctionOrder.deposit_paid_minor`; migration `apps/api/alembic/versions/8e02a0f26b7b_track_auction_lot_deposits.py`; room test | Demo confirmation is required before next lot opens; creates auction order with total, deposit paid and payment attempt for remaining balance. | Add/verify user-facing post-room order payment/settlement and expiry policy. Verify product deposit is capped at winning price (DB constraint covers `deposit_paid_minor <= total_due_minor`) and define whether/how it is credited/refunded. Current demo confirmation is not proof of money received. |
+| Auction room discovery and live participation UI | `apps/web/components/auction-room-section.tsx`; `apps/web/app/auctions/rooms/[roomId]/page.tsx`; `apps/web/components/auction-room-detail.tsx`; integrated by `apps/web/components/auction-section.tsx` | Discovery and room detail exist; route calls server APIs for join, entry-deposit confirm, tick, bids, and winner-deposit confirm. | Browser QA is outstanding. Room detail currently has two lint errors; fix `useState(Date.now())` to a pure initial value and remove synchronous `setParticipantState(null)` in effect (derive from token or set only from async response). Then run `npm run lint && npm run build`, verify membership persists after reload, timer/callout updates, bid reset, winning wait, and mobile layouts. |
+
+### Verified Gates at This Checkpoint
+
+- Backend compile: PASS.
+- Backend regression: **27 passed** (`test_database_contract`, Blindbox, seed, auction including sequential room/deposits, auth, role workflows, cache, shopping).
+- Disposable SQLite migration lifecycle: `upgrade head` PASS; `alembic check` reports no drift; downgrade to `c43ef407ab24` and upgrade to head PASS.
+- Frontend: latest `npm run lint` FAILS on exactly 2 errors in `apps/web/components/auction-room-detail.tsx`; six `<img>` optimization warnings remain in shopping components. Production build has not yet been rerun after these changes.
+- Production safety: no migration, seed, purchase, bid, deposit or refund was run against Render/Vercel production.
+
+### Required Next Actions (Order Matters)
+
+1. **Frontend quality gate:** fix the two room-detail lint errors in `apps/web/components/auction-room-detail.tsx`; run frontend lint and production build. Convert safe image elements in `shopping-section.tsx`, `shopping-product-detail.tsx`, and `shopping-store.tsx` to `next/image` or retain documented exceptions.
+2. **Shared checkout:** extract shared UI from `apps/web/components/cart-drawer.tsx` and `apps/web/components/shopping-store.tsx` into a reusable component; keep the two backend order domains separate. Verify QR, order total/reference, payment-confirm demo text and COD due-on-delivery in both.
+3. **Shopping UI:** inspect `/shopping` and `/shopping/[productId]` against reference images 01–09; exercise list/detail/cart/review, loading/empty/error states, and desktop/mobile. The current demo seed is 10 products (1 per category), not a full inventory catalog.
+4. **Blindbox filters:** validate exact edges in `matchesPriceRange()` in `apps/web/components/blindbox-section.tsx`; verify `Giày` returns meaningful products, add a matching category/product if the current data produces an empty result, and test chip plus manual min/max combinations.
+5. **Auction reliability:** implement a backend-owned scheduler/job for room ticks/callouts/close/refund so progression does not depend on browser polling. Persist callout events if the 1st/2nd/3rd announcements need an audit trail. Add role-checked room admin creation flow and payment/expiry policy for remaining balances.
+6. **Integration and QA:** add browser tests for shopping checkout/reviews, shared payment presentation, guest cart persistence, room membership/deposit/bidding/countdowns/reload, and mobile layout. Run all backend tests, migration lifecycle and frontend lint/build against local/disposable services only.
+7. **Handoff/deploy:** update this file with final QA evidence and outstanding policy assumptions. Do not apply migrations, seed catalog, or run purchase/bid/deposit flows on Render production without owner approval; user commits/deploys through GitHub Desktop.
+
+## Continuation Checkpoint - 2026-12-04
+
+This checkpoint records work completed after the preceding handoff section. It does not imply deployment; all changes remain local until reviewed and pushed.
+
+### Completed
+
+- Fixed the room-detail React lint patterns by making its initial clock pure and binding participant state to the active auth token. Added the missing `AuctionRoom.lot_count` frontend type and widened the quick-category slug set type to match API category strings.
+- Added `CheckoutPanel` as the shared presentation for Blindbox and Mua sắm checkout: address/contact fields, subtotal/shipping/total, COD and bank-transfer demo choices, order confirmation and explicit payment caveats. Cart state, checkout calls, inventory and order models remain separate in their existing providers/APIs.
+- Added an authenticated Blindbox COD confirmation endpoint. COD now transitions to `confirmed` / `due_on_delivery`, consumes its inventory reservation, and records the sale movement without marking payment as collected. The Blindbox payment simulator rejects COD orders; regression covers idempotency and rejects simulated COD payment. Bank-transfer simulation remains demo-only and is not a real bank verification.
+- Corrected Mua sắm shipping submission to match the displayed rule: free above 500,000 VND, otherwise 30,000 VND.
+- Corrected the Blindbox 200,000 VND boundary so it belongs only to the `>200K–500K` tier. Kept the 100-item seed size and changed one fashion-category Blindbox item to a secondhand sneaker so the `Giày` quick filter has matching catalog data.
+- Extracted room transitions into a backend processor shared by the API route and a new background scheduler. The browser now refreshes room state but does not POST `/tick`. Callout interval is fixed at 5 seconds; room countdown remains configurable from 10–15 seconds. The scheduler is opt-in via `AUCTION_SCHEDULER_ENABLED=true` and currently scans active rooms once per second using DB row locks.
+
+### Verification
+
+- Backend compile: PASS. Full local/disposable regression: **28 passed**. Blindbox regression: **5 passed**; auction regression: **5 passed**; demo seed regression: **4 passed**.
+- Frontend `npm run lint`: PASS, with **5 existing `<img>` optimization warnings** in shopping components. `npm run build`: PASS; route generation includes `/shopping`, `/shopping/[productId]`, and `/auctions/rooms/[roomId]`.
+- Browser QA opened `/shopping` on the existing local Next server at `localhost:3001`; page rendered, but catalog requests failed CORS because API default permits `localhost:3000`. No API was started because the configured database target was not verified. Do not interpret this as successful end-to-end catalog QA.
+- No production database, deployment, migration, seed, purchase, bid, deposit or refund was touched. No fresh Alembic drift/lifecycle check was run.
+
+### Remaining Work / Deployment Notes
+
+1. Configure `AUCTION_SCHEDULER_ENABLED=true` only on the intended API deployment after confirming its database and process topology. PostgreSQL row locks serialize concurrent ticks, but verify scheduler behavior under the actual Render worker/replica count. If the service scales to zero, no process can emit real-time callouts while stopped; persisted deadlines can be processed after restart.
+2. `callout_count` and current due time are persisted on the room lot, but there is no append-only event row for each first/second/third call. Add callout history if an audit/replay trail is required.
+3. Configure local API CORS for the chosen frontend port before repeating browser integration. Keep `DATABASE_URL` pointed at a disposable/local database; do not infer this from `.env` without checking the target safely.
+4. Browser/mobile QA is still needed for the shared checkout in both product areas, guest cart persistence, reviews, category and price combinations, room deposits, timer reset and next-lot gating.
+5. Review the existing public policy copy for escrow/provider/inspection claims against the actual demo-only implementation before public use. Production migrations/deploy hashes remain unverified.

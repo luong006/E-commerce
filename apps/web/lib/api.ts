@@ -38,6 +38,13 @@ import type {
   ShopOrderListResponse,
   SimulatePaymentRequest,
   SimulatePaymentResponse,
+  RecommerceProduct,
+  RecommerceReview,
+  ShoppingCategory,
+  ShoppingCheckoutResponse,
+  ShoppingCartResponse,
+  ShoppingProductListResponse,
+  AuctionRoom,
 } from "@/lib/types";
 
 const PROD_API_ORIGIN = "https://e-commerce-7l62.onrender.com";
@@ -46,6 +53,7 @@ export const TOKEN_STORAGE_KEY = "h2h_access_token";
 export const TOKEN_CHANGE_EVENT = "h2h-token-change";
 export const CART_SESSION_STORAGE_KEY = "h2h_cart";
 export const CART_ITEMS_STORAGE_KEY = "h2h_cart_items";
+export const SHOPPING_CART_STORAGE_KEY = "h2h_shopping_cart";
 
 /**
  * Resolves the API base URL.
@@ -325,6 +333,13 @@ export function simulateBlindboxPayment(
   );
 }
 
+export function confirmBlindboxCodOrder(token: string, orderId: string) {
+  return apiRequest<{ order_id: string; order_number: string; order_status: string; payment_status: string; payment_method: string }>(
+    `/api/v1/blindboxes/orders/${encodeURIComponent(orderId)}/confirm-cod`,
+    { method: "POST", token }
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Auctions                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -512,5 +527,93 @@ export function checkAdminAuthorization(token: string, signal?: AbortSignal) {
   return apiRequest<AuthorizationCheckResponse>(
     "/api/v1/admin/authorization-check",
     { token, signal, cache: "no-store" }
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shopping & Auction Rooms                                                   */
+/* -------------------------------------------------------------------------- */
+
+export function listShoppingCategories(signal?: AbortSignal) {
+  return apiRequest<{ items: ShoppingCategory[] }>("/api/v1/shopping/categories", { signal, cache: "no-store" });
+}
+
+export function listShoppingProducts(params?: { category?: string; min_price?: number; max_price?: number; search?: string; limit?: number; offset?: number }, signal?: AbortSignal) {
+  return apiRequest<ShoppingProductListResponse>("/api/v1/shopping/products", {
+    query: params,
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function getShoppingProduct(productId: string, signal?: AbortSignal) {
+  return apiRequest<RecommerceProduct>(`/api/v1/shopping/products/${encodeURIComponent(productId)}`, { signal, cache: "no-store" });
+}
+
+export function addShoppingCartItem(payload: { cart_id: string; guest_token: string; product_id: string; quantity: number }) {
+  return apiRequest<{ cart_id: string; product_id: string; quantity: number }>("/api/v1/shopping/cart/items", { method: "POST", body: payload });
+}
+
+export function getShoppingCart(cartId: string, guestToken: string) {
+  return apiRequest<ShoppingCartResponse>("/api/v1/shopping/cart", { query: { cart_id: cartId, guest_token: guestToken }, cache: "no-store" });
+}
+
+export function updateShoppingCartItem(cartId: string, guestToken: string, productId: string, quantity: number) {
+  return apiRequest<{ product_id: string; quantity: number }>(
+    `/api/v1/shopping/cart/items/${encodeURIComponent(productId)}`,
+    { method: "PATCH", query: { cart_id: cartId }, body: { guest_token: guestToken, quantity } }
+  );
+}
+
+export function deleteShoppingCartItem(cartId: string, guestToken: string, productId: string) {
+  return apiRequest<void>(
+    `/api/v1/shopping/cart/items/${encodeURIComponent(productId)}`,
+    { method: "DELETE", query: { cart_id: cartId, guest_token: guestToken } }
+  );
+}
+
+export function checkoutShopping(token: string, payload: { cart_id: string; guest_token: string; shipping_address: Record<string, unknown>; shipping_minor: number; payment_method: "cod" | "bank_transfer" }) {
+  return apiRequest<ShoppingCheckoutResponse>("/api/v1/shopping/checkout", { method: "POST", token, body: payload });
+}
+
+export function confirmShoppingOrder(token: string, orderId: string) {
+  return apiRequest<{ order_id: string; order_number: string; order_status: string; payment_status: string; payment_method: string }>(
+    `/api/v1/shopping/orders/${encodeURIComponent(orderId)}/confirm`, { method: "POST", token }
+  );
+}
+
+export function createShoppingReview(token: string, productId: string, payload: { stars: number; comment: string }) {
+  return apiRequest<RecommerceReview>(`/api/v1/shopping/products/${encodeURIComponent(productId)}/reviews`, { method: "POST", token, body: payload });
+}
+
+export function listAuctionRooms(signal?: AbortSignal) {
+  return apiRequest<{ items: AuctionRoom[]; limit: number; offset: number }>("/api/v1/auctions/rooms", { signal, cache: "no-store" });
+}
+
+export function getAuctionRoom(roomId: string, signal?: AbortSignal) {
+  return apiRequest<AuctionRoom>(`/api/v1/auctions/rooms/${encodeURIComponent(roomId)}`, { signal, cache: "no-store" });
+}
+
+export function joinAuctionRoom(token: string, roomId: string) {
+  return apiRequest<{ participant_id: string; status: string; entry_deposit_minor: number; demo_confirmation_required: boolean }>(`/api/v1/auctions/rooms/${encodeURIComponent(roomId)}/join`, { method: "POST", token });
+}
+
+export function confirmAuctionRoomEntryDeposit(token: string, roomId: string) {
+  return apiRequest<{ participant_id: string; status: string; payment_mode: string }>(`/api/v1/auctions/rooms/${encodeURIComponent(roomId)}/entry-deposit/confirm`, { method: "POST", token });
+}
+
+export function tickAuctionRoom(token: string, roomId: string) {
+  return apiRequest<{ room_id: string; room_status: string; current_position: number; event: Record<string, unknown> | null }>(`/api/v1/auctions/rooms/${encodeURIComponent(roomId)}/tick`, { method: "POST", token });
+}
+
+export function confirmAuctionLotDeposit(token: string, roomId: string, position: number) {
+  return apiRequest<{ room_lot_id: string; status: string; next_position: number; payment_mode: string }>(
+    `/api/v1/auctions/rooms/${encodeURIComponent(roomId)}/lots/${position}/product-deposit/confirm`, { method: "POST", token }
+  );
+}
+
+export function getMyAuctionRoomParticipation(token: string, roomId: string) {
+  return apiRequest<{ participant_id?: string; status: string; entry_deposit_minor: number; deposit_paid_at?: string | null; deposit_refunded_at?: string | null }>(
+    `/api/v1/auctions/rooms/${encodeURIComponent(roomId)}/me`, { token, cache: "no-store" }
   );
 }

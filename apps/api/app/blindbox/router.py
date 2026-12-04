@@ -316,6 +316,9 @@ def simulate_payment(attempt_id: uuid.UUID, payload: SimulatePaymentRequest, cur
 
     if order.buyer_user_id != current.user.id:
         raise HTTPException(status_code=404, detail="Payment attempt not found")
+    payment_method = (order.policy_snapshot or {}).get("payment_method")
+    if payment_method == "cod":
+        raise HTTPException(status_code=409, detail="COD orders must be confirmed as due on delivery")
 
     if payload.result == "failed":
         attempt.status = "failed"
@@ -379,6 +382,67 @@ def simulate_payment(attempt_id: uuid.UUID, payload: SimulatePaymentRequest, cur
     return {
         "payment_attempt_id": str(attempt.id), "payment_status": attempt.status,
         "order_id": str(order.id), "order_status": order.status,
+    }
+
+
+@router.post("/orders/{order_id}/confirm-cod")
+def confirm_cod_order(order_id: uuid.UUID, current: CurrentUser = Depends(get_current_user), db: Session = Depends(get_session)):
+    order = db.execute(select(ShopOrder).where(ShopOrder.id == order_id).with_for_update()).scalar_one_or_none()
+    if order is None or order.buyer_user_id != current.user.id:
+        raise HTTPException(status_code=404, detail="Order not found")
+    payment_method = (order.policy_snapshot or {}).get("payment_method")
+    if payment_method != "cod":
+        raise HTTPException(status_code=409, detail="Order is not payable by COD")
+    if order.status == "confirmed" and order.payment_status == "due_on_delivery":
+        return {"order_id": str(order.id), "order_status": order.status, "payment_status": order.payment_status, "idempotent": True}
+    if order.status != "awaiting_payment":
+        raise HTTPException(status_code=409, detail="Order cannot be confirmed")
+
+    reservations = db.execute(
+        select(InventoryReservation).where(
+            InventoryReservation.shop_order_id == order.id,
+            InventoryReservation.status == "active",
+        ).with_for_update()
+    ).scalars().all()
+    if not reservations:
+        raise HTTPException(status_code=409, detail="No active inventory reservation")
+
+    attempt = db.execute(
+        select(PaymentAttempt)
+        .where(PaymentAttempt.shop_order_id == order.id)
+        .order_by(PaymentAttempt.attempt_number.desc())
+        .with_for_update()
+    ).scalars().first()
+    if attempt is None:
+        raise HTTPException(status_code=409, detail="Payment attempt not found")
+
+    for reservation in reservations:
+        inventory = db.execute(
+            select(ShopInventory).where(ShopInventory.sku_id == reservation.sku_id).with_for_update()
+        ).scalar_one_or_none()
+        if inventory is None or inventory.reserved_qty < reservation.quantity or inventory.on_hand_qty < reservation.quantity:
+            raise HTTPException(status_code=409, detail="Invalid inventory reservation")
+        inventory.reserved_qty -= reservation.quantity
+        inventory.on_hand_qty -= reservation.quantity
+        inventory.version += 1
+        reservation.status = "consumed"
+        db.add(InventoryMovement(
+            sku_id=reservation.sku_id,
+            movement_type="SALE",
+            quantity_delta=-reservation.quantity,
+            reference_type="SHOP_ORDER",
+            reference_id=order.id,
+            reason="COD confirmed; collection due on delivery",
+        ))
+
+    order.status = "confirmed"
+    order.payment_status = "due_on_delivery"
+    attempt.status = "pending"
+    db.commit()
+    return {
+        "order_id": str(order.id), "order_number": order.order_number,
+        "order_status": order.status, "payment_status": order.payment_status,
+        "payment_method": payment_method,
     }
 
 

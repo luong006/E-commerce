@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager
+import logging
 import os
 
 from dotenv import load_dotenv
@@ -11,14 +14,35 @@ from app.auction.router import router as auction_router
 from app.identity.auth import router as identity_router
 from app.admin.router import router as admin_router
 from app.workflows.router import router as workflows_router
+from app.shopping.router import router as shopping_router
+from app.auction.scheduler import run_auction_room_scheduler
 
 
 load_dotenv()
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    scheduler_task = None
+    if os.getenv("AUCTION_SCHEDULER_ENABLED", "false").strip().lower() == "true":
+        scheduler_task = asyncio.create_task(run_auction_room_scheduler())
+        logger.info("Auction room scheduler enabled")
+    try:
+        yield
+    finally:
+        if scheduler_task is not None:
+            scheduler_task.cancel()
+            try:
+                await scheduler_task
+            except asyncio.CancelledError:
+                pass
 
 app = FastAPI(
     title="Hype2Hand API",
     version="0.1.0",
     description="API starter for the Hype2Hand marketplace.",
+    lifespan=lifespan,
 )
 
 allowed_origins = [
@@ -64,3 +88,4 @@ app.include_router(auction_router)
 app.include_router(identity_router)
 app.include_router(admin_router)
 app.include_router(workflows_router)
+app.include_router(shopping_router)

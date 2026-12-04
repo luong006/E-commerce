@@ -447,3 +447,105 @@ export interface CollectorCardCollectionResponse {
   items: CollectorCardItem[];
   count: number;
 }
+
+export interface RecommerceProductImage {
+  url: string;
+  alt: string | null;
+}
+
+export interface RecommerceReview {
+  id: string;
+  stars: number;
+  comment: string;
+  buyer_name: string;
+  created_at: string;
+}
+
+export interface RecommerceProduct {
+  id: string;
+  title: string;
+  slug: string;
+  description: string;
+  condition_code: string;
+  defects_disclosure: string | null;
+  included_items: string | null;
+  price_minor: number;
+  currency_code: string;
+  available_quantity: number;
+  status: string;
+  category_id: string;
+  category_name: string | null;
+  category_slug: string | null;
+  seller_name: string;
+  images: RecommerceProductImage[];
+  rating_average: number;
+  review_count: number;
+  reviews?: RecommerceReview[];
+}
+
+export interface ShoppingCategory {
+  id: string;
+  name: string;
+  slug: string;
+  product_count: number;
+}
+
+export interface ShoppingProductListResponse {
+  items: RecommerceProduct[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ShoppingCartLine {
+  product: RecommerceProduct;
+  quantity: number;
+}
+
+export interface ShoppingCartResponse {
+  items: ShoppingCartLine[];
+  count: number;
+}
+
+export interface ShoppingCheckoutResponse {
+  order_id: string;
+  order_number: string;
+  status: string;
+  payment_status: string;
+  payment_method: "cod" | "bank_transfer";
+  total_minor: number;
+  currency_code: string;
+  payment_attempt_id: string;
+}
+
+export interface AuctionRoomLot {
+  room_lot_id: string;
+  position: number;
+  status: string;
+  title: string;
+  description: string;
+  condition_code: string;
+  auction_session_id: string;
+  current_bid_minor: number | null;
+  minimum_bid_minor: number;
+  callout_count: number;
+  callout_due_at: string | null;
+  ends_at: string | null;
+  winner_user_id: string | null;
+  product_deposit_minor: number | null;
+}
+
+export interface AuctionRoom {
+  room_id: string;
+  title: string;
+  description: string | null;
+  status: string;
+  entry_deposit_minor: number;
+  countdown_seconds: number;
+  callout_interval_seconds: number;
+  current_position: number;
+  starts_at: string;
+  ends_at: string | null;
+  lot_count?: number;
+  lots?: AuctionRoomLot[];
+}

@@ -20,6 +20,7 @@ import type {
   AuctionStatus,
   AuctionSummary,
 } from "@/lib/types";
+import { AuctionRoomSection } from "@/components/auction-room-section";
 
 type LotFilter = "all" | "live" | "scheduled" | "ended";
 type LotSort = "ending_soon" | "price_asc" | "price_desc" | "most_bids";
@@ -1446,6 +1447,9 @@ export function AuctionSection() {
           )}
         </div>
       </div>
+
+      <AuctionRoomSection />
+
     </section>
   );
 }

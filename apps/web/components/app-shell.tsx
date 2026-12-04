@@ -12,19 +12,22 @@ import {
   SiteHeader,
 } from "@/components/site-chrome";
 import { StoreProvider } from "@/components/store-context";
+import { ShoppingStoreProvider } from "@/components/shopping-store";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <MotionProvider>
       <StoreProvider>
-        <SiteHeader />
-        <main>{children}</main>
-        <SiteFooter />
-        <CartDrawer />
-        <AuthModal />
-        <BlindboxRevealModal />
-        <AuctionDetailModal />
-        <NoticeBanner />
+        <ShoppingStoreProvider>
+          <SiteHeader />
+          <main>{children}</main>
+          <SiteFooter />
+          <CartDrawer />
+          <AuthModal />
+          <BlindboxRevealModal />
+          <AuctionDetailModal />
+          <NoticeBanner />
+        </ShoppingStoreProvider>
       </StoreProvider>
     </MotionProvider>
   );

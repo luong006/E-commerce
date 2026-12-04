@@ -17,6 +17,7 @@ import {
   CART_ITEMS_STORAGE_KEY,
   CART_SESSION_STORAGE_KEY,
   checkoutBlindbox,
+  confirmBlindboxCodOrder,
   createBlindboxCart,
   deleteBlindboxCartItem,
   getAuctionDetail,
@@ -682,6 +683,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const confirmPayment = useCallback(async (): Promise<boolean> => {
     if (!token || !checkoutResult) return false;
     try {
+      if ((checkoutResult.paymentMethod ?? checkoutPaymentMethod) === "cod") {
+        const confirmed = await confirmBlindboxCodOrder(token, checkoutResult.order_id);
+        setCheckoutResult((current) => current ? {
+          ...current,
+          status: confirmed.order_status,
+          payment_status: confirmed.payment_status,
+        } : current);
+        await refreshBuyerOrders();
+        notify("success", "Đơn COD đã xác nhận; tiền sẽ thu khi giao hàng.");
+        return true;
+      }
       await simulateBlindboxPayment(token, checkoutResult.payment_attempt_id, { result: "success" });
       setCheckoutResult((current) => current ? {
         ...current,
@@ -695,7 +707,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       notify("error", reason instanceof Error ? reason.message : "Không thể xác nhận thanh toán");
       return false;
     }
-  }, [checkoutResult, notify, refreshBuyerOrders, refreshCollectorCards, token]);
+  }, [checkoutPaymentMethod, checkoutResult, notify, refreshBuyerOrders, refreshCollectorCards, token]);
 
   const openRevealForOrderIdOrLatest = useCallback(
     (orderId?: string) => {

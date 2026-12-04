@@ -243,8 +243,8 @@ function persistCollectedOrderId(orderId: string): string[] {
 /* Formatting, Filtering & Icons                                              */
 /* -------------------------------------------------------------------------- */
 
-type PriceRangeFilter = "all" | "under_200" | "200_to_500" | "over_500";
-type SortOption = "popular" | "price_asc" | "price_desc" | "stock_desc";
+type PriceRangeFilter = "all" | "to_100" | "100_to_200" | "200_to_500" | "over_500";
+type SortOption = "popular" | "price_asc" | "price_desc";
 
 interface BlindboxCatalogEntry {
   key: string;
@@ -261,16 +261,16 @@ const PRICE_RANGE_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   { value: "all", label: "Tất cả mức giá" },
-  { value: "under_200", label: "Dưới 200.000 VND" },
-  { value: "200_to_500", label: "200.000 – 500.000 VND" },
-  { value: "over_500", label: "Trên 500.000 VND" },
+  { value: "to_100", label: "≤ 100.000 VND" },
+  { value: "100_to_200", label: "> 100.000 – 200.000 VND" },
+  { value: "200_to_500", label: "> 200.000 – 500.000 VND" },
+  { value: "over_500", label: "> 500.000 VND" },
 ];
 
 const SORT_OPTIONS: ReadonlyArray<{ value: SortOption; label: string }> = [
   { value: "popular", label: "Phổ biến" },
   { value: "price_asc", label: "Giá tăng dần" },
   { value: "price_desc", label: "Giá giảm dần" },
-  { value: "stock_desc", label: "Tồn kho nhiều" },
 ];
 
 function formatSealCondition(value: string): string {
@@ -421,10 +421,12 @@ function getRarityDisplayMeta(rarity: string): {
 
 function matchesPriceRange(priceMinor: number, range: PriceRangeFilter): boolean {
   switch (range) {
-    case "under_200":
-      return priceMinor > 0 && priceMinor < 200_000;
+    case "to_100":
+      return priceMinor > 0 && priceMinor <= 100_000;
+    case "100_to_200":
+      return priceMinor > 100_000 && priceMinor <= 200_000;
     case "200_to_500":
-      return priceMinor >= 200_000 && priceMinor <= 500_000;
+      return priceMinor > 200_000 && priceMinor <= 500_000;
     case "over_500":
       return priceMinor > 500_000;
     case "all":
@@ -460,6 +462,21 @@ function productMatchesCategory(
     .join(" ")
     .toLowerCase();
   return haystack.includes(catSlug) || haystack.includes(catName);
+}
+
+const QUICK_CATEGORY_FILTERS = [
+  { id: "quick:clothes", name: "Quần áo", keywords: ["thời trang", "streetwear", "áo ", "quần ", "clothing", "fashion"], sourceSlugs: ["thoi-trang-vintage"] },
+  { id: "quick:shoes", name: "Giày", keywords: ["giày", "sneaker", "shoes"], sourceSlugs: [] },
+  { id: "quick:toys", name: "Đồ chơi", keywords: ["đồ chơi", "mô hình", "figure", "toy"], sourceSlugs: ["do-choi-retro"] },
+  { id: "quick:jewelry", name: "Trang sức", keywords: ["trang sức", "nhẫn", "khuyên", "vòng cổ", "jewelry"], sourceSlugs: ["trang-suc-tai-che"] },
+] as const;
+
+function productMatchesQuickCategory(product: BlindboxProduct, filterId: string): boolean {
+  const filter = QUICK_CATEGORY_FILTERS.find((item) => item.id === filterId);
+  if (!filter) return false;
+  const text = [product.title, product.slug, product.series_name, product.description, product.category_name, product.category_slug]
+    .filter(Boolean).join(" ").toLowerCase();
+  return filter.sourceSlugs.some((slug) => product.category_slug === slug) || filter.keywords.some((keyword) => text.includes(keyword));
 }
 
 function HeartIcon({ filled }: { filled: boolean }) {
@@ -2057,30 +2074,28 @@ function BlindboxQuickViewModal({
 /* -------------------------------------------------------------------------- */
 
 function BlindboxFilterControls({
-  seriesOptions,
   categoryOptions,
-  selectedSeries,
   selectedCategory,
   priceRange,
-  inStockOnly,
+  minimumPrice,
+  maximumPrice,
   activeFilterCount,
-  onSelectSeries,
   onSelectCategory,
   onSelectPriceRange,
-  onToggleInStock,
+  onMinimumPriceChange,
+  onMaximumPriceChange,
   onReset,
 }: {
-  seriesOptions: Array<{ name: string; count: number }>;
   categoryOptions: Array<{ id: string; name: string; count: number }>;
-  selectedSeries: string;
   selectedCategory: string;
   priceRange: PriceRangeFilter;
-  inStockOnly: boolean;
+  minimumPrice: string;
+  maximumPrice: string;
   activeFilterCount: number;
-  onSelectSeries: (value: string) => void;
   onSelectCategory: (value: string) => void;
   onSelectPriceRange: (value: PriceRangeFilter) => void;
-  onToggleInStock: (checked: boolean) => void;
+  onMinimumPriceChange: (value: string) => void;
+  onMaximumPriceChange: (value: string) => void;
   onReset: () => void;
 }) {
   return (
@@ -2115,53 +2130,6 @@ function BlindboxFilterControls({
             Xóa bộ lọc ({activeFilterCount})
           </button>
         )}
-      </div>
-
-      {/* Series Filter */}
-      <div style={{ display: "grid", gap: "8px" }}>
-        <div className="h2h-field-label">Series Blindbox</div>
-        <div style={{ display: "grid", gap: "6px" }}>
-          <button
-            type="button"
-            className={
-              selectedSeries === "all" ? "h2h-pill h2h-pill-active" : "h2h-pill"
-            }
-            style={{
-              textAlign: "left",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-            onClick={() => onSelectSeries("all")}
-          >
-            <span>Tất cả Series</span>
-            <span style={{ fontSize: "11px", opacity: 0.8 }}>
-              {seriesOptions.reduce((sum, item) => sum + item.count, 0)}
-            </span>
-          </button>
-          {seriesOptions.map((series) => {
-            const active = selectedSeries === series.name;
-            return (
-              <button
-                key={series.name}
-                type="button"
-                className={active ? "h2h-pill h2h-pill-active" : "h2h-pill"}
-                style={{
-                  textAlign: "left",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-                onClick={() => onSelectSeries(series.name)}
-              >
-                <span>{series.name}</span>
-                <span style={{ fontSize: "11px", opacity: 0.8 }}>
-                  {series.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* Category Filter */}
@@ -2209,7 +2177,11 @@ function BlindboxFilterControls({
 
       {/* Price Range Filter */}
       <div style={{ display: "grid", gap: "8px" }}>
-        <div className="h2h-field-label">Khoảng giá</div>
+        <div className="h2h-field-label">Phân khúc giá</div>
+        <div className="h2h-grid-2" style={{ gap: "8px" }}>
+          <label className="h2h-field"><span className="h2h-field-label">Từ (VND)</span><input className="h2h-input" inputMode="numeric" value={minimumPrice} onChange={(event) => onMinimumPriceChange(event.target.value)} placeholder="0" /></label>
+          <label className="h2h-field"><span className="h2h-field-label">Đến (VND)</span><input className="h2h-input" inputMode="numeric" value={maximumPrice} onChange={(event) => onMaximumPriceChange(event.target.value)} placeholder="Không giới hạn" /></label>
+        </div>
         <div style={{ display: "grid", gap: "6px" }}>
           {PRICE_RANGE_OPTIONS.map((opt) => {
             const active = priceRange === opt.value;
@@ -2228,41 +2200,13 @@ function BlindboxFilterControls({
         </div>
       </div>
 
-      {/* Availability Toggle */}
       <div
         style={{
           paddingTop: "10px",
           borderTop: "1px solid var(--color-sand)",
           display: "grid",
-          gap: "10px",
         }}
       >
-        <label
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "10px",
-            cursor: "pointer",
-            fontSize: "13px",
-            fontWeight: 600,
-            color: "var(--color-deep-brown)",
-          }}
-        >
-          <span>Chỉ hiện còn hàng</span>
-          <input
-            type="checkbox"
-            checked={inStockOnly}
-            onChange={(e) => onToggleInStock(e.target.checked)}
-            style={{
-              width: "18px",
-              height: "18px",
-              accentColor: "var(--color-obsidian)",
-              cursor: "pointer",
-            }}
-          />
-        </label>
-
         <button
           type="button"
           className="h2h-btn h2h-btn-outline h2h-btn-full"
@@ -2305,10 +2249,10 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
 
   const prefersReduced = useReducedMotion();
   const [featuredIndex, setFeaturedIndex] = useState(0);
-  const [selectedSeries, setSelectedSeries] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [priceRange, setPriceRange] = useState<PriceRangeFilter>("all");
-  const [inStockOnly, setInStockOnly] = useState(false);
+  const [minimumPrice, setMinimumPrice] = useState("");
+  const [maximumPrice, setMaximumPrice] = useState("");
   const [sortBy, setSortBy] = useState<SortOption>("popular");
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [dielineModalOpen, setDielineModalOpen] = useState(false);
@@ -2375,22 +2319,16 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
     return entries;
   }, [blindboxes]);
 
-  // Dynamic Series options from real `blindboxes`
-  const seriesOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    catalogEntries.forEach((entry) => {
-      const label = entry.product.series_name?.trim() || "Phiên bản Tuyển chọn";
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    });
-    return Array.from(counts.entries()).map(([name, count]) => ({
-      name,
-      count,
-    }));
-  }, [catalogEntries]);
-
-  // Dynamic Category options from real `categories` + `blindboxes`
+  // Quick buyer-facing categories are aliases over the real catalog taxonomy.
   const categoryOptions = useMemo(() => {
-    return categories
+    const quick = QUICK_CATEGORY_FILTERS.map((filter) => ({
+      id: filter.id,
+      name: filter.name,
+      count: catalogEntries.filter((entry) => productMatchesQuickCategory(entry.product, filter.id)).length,
+    }));
+    const coveredSlugs = new Set<string>(QUICK_CATEGORY_FILTERS.flatMap((filter) => [...filter.sourceSlugs]));
+    const additional = categories
+      .filter((category) => !coveredSlugs.has(category.slug))
       .map((cat) => ({
         id: cat.id,
         name: cat.name,
@@ -2399,34 +2337,33 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
         ).length,
       }))
       .filter((item) => item.count > 0);
+    return [...quick, ...additional];
   }, [catalogEntries, categories]);
 
-  const activeCategoryObj = useMemo(
-    () => categories.find((cat) => cat.id === selectedCategory) ?? null,
-    [categories, selectedCategory]
+  const activeCategoryOption = useMemo(
+    () => categoryOptions.find((category) => category.id === selectedCategory) ?? null,
+    [categoryOptions, selectedCategory]
   );
 
   // Filter + Sort pipeline
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const minMinor = minimumPrice.trim() ? Number(minimumPrice) : null;
+    const maxMinor = maximumPrice.trim() ? Number(maximumPrice) : null;
     const list = catalogEntries.filter((entry) => {
-      const seriesLabel =
-        entry.product.series_name?.trim() || "Phiên bản Tuyển chọn";
-      if (selectedSeries !== "all" && seriesLabel !== selectedSeries) {
-        return false;
-      }
-      if (
-        activeCategoryObj &&
-        !productMatchesCategory(entry.product, activeCategoryObj)
-      ) {
-        return false;
+      if (activeCategoryOption) {
+        if (activeCategoryOption.id.startsWith("quick:")) {
+          if (!productMatchesQuickCategory(entry.product, activeCategoryOption.id)) return false;
+        } else {
+          const category = categories.find((item) => item.id === activeCategoryOption.id);
+          if (category && !productMatchesCategory(entry.product, category)) return false;
+        }
       }
       if (!matchesPriceRange(entry.priceMinor, priceRange)) {
         return false;
       }
-      if (inStockOnly && entry.isOutOfStock) {
-        return false;
-      }
+      if (minMinor !== null && Number.isFinite(minMinor) && entry.priceMinor < minMinor) return false;
+      if (maxMinor !== null && Number.isFinite(maxMinor) && entry.priceMinor > maxMinor) return false;
       if (q) {
         const haystack = [
           entry.product.title,
@@ -2454,11 +2391,6 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
       if (sortBy === "price_desc") {
         return b.priceMinor - a.priceMinor || a.popularityRank - b.popularityRank;
       }
-      if (sortBy === "stock_desc") {
-        return (
-          b.availableQty - a.availableQty || a.popularityRank - b.popularityRank
-        );
-      }
       // "popular": in-stock items prioritized first, then catalog order
       if (a.isOutOfStock !== b.isOutOfStock) {
         return a.isOutOfStock ? 1 : -1;
@@ -2467,28 +2399,29 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
     });
     return sorted;
   }, [
-    activeCategoryObj,
+    activeCategoryOption,
     catalogEntries,
-    inStockOnly,
+    categories,
+    maximumPrice,
+    minimumPrice,
     priceRange,
     searchQuery,
-    selectedSeries,
     sortBy,
   ]);
 
   const activeFilterCount =
-    (selectedSeries !== "all" ? 1 : 0) +
     (selectedCategory !== "all" ? 1 : 0) +
     (priceRange !== "all" ? 1 : 0) +
-    (inStockOnly ? 1 : 0) +
+    (minimumPrice.trim() ? 1 : 0) +
+    (maximumPrice.trim() ? 1 : 0) +
     (searchQuery.trim() ? 1 : 0);
 
   function resetFilters() {
     setSearchQuery("");
-    setSelectedSeries("all");
     setSelectedCategory("all");
     setPriceRange("all");
-    setInStockOnly(false);
+    setMinimumPrice("");
+    setMaximumPrice("");
     setSortBy("popular");
   }
 
@@ -2972,24 +2905,14 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
 
             {activeFilterCount > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                {selectedSeries !== "all" && (
-                  <button
-                    type="button"
-                    className="h2h-pill"
-                    style={{ padding: "4px 10px", fontSize: "11px" }}
-                    onClick={() => setSelectedSeries("all")}
-                  >
-                    Series: {selectedSeries} ×
-                  </button>
-                )}
-                {activeCategoryObj && (
+                {activeCategoryOption && (
                   <button
                     type="button"
                     className="h2h-pill"
                     style={{ padding: "4px 10px", fontSize: "11px" }}
                     onClick={() => setSelectedCategory("all")}
                   >
-                    Danh mục: {activeCategoryObj.name} ×
+                    Danh mục: {activeCategoryOption.name} ×
                   </button>
                 )}
                 {priceRange !== "all" && (
@@ -3006,14 +2929,24 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                     ×
                   </button>
                 )}
-                {inStockOnly && (
+                {minimumPrice.trim() && (
                   <button
                     type="button"
                     className="h2h-pill"
                     style={{ padding: "4px 10px", fontSize: "11px" }}
-                    onClick={() => setInStockOnly(false)}
+                    onClick={() => setMinimumPrice("")}
                   >
-                    Chỉ còn hàng ×
+                    Từ {minimumPrice} VND ×
+                  </button>
+                )}
+                {maximumPrice.trim() && (
+                  <button
+                    type="button"
+                    className="h2h-pill"
+                    style={{ padding: "4px 10px", fontSize: "11px" }}
+                    onClick={() => setMaximumPrice("")}
+                  >
+                    Đến {maximumPrice} VND ×
                   </button>
                 )}
               </div>
@@ -3028,17 +2961,16 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
               aria-label="Bộ lọc danh mục Blindbox"
             >
               <BlindboxFilterControls
-                seriesOptions={seriesOptions}
                 categoryOptions={categoryOptions}
-                selectedSeries={selectedSeries}
                 selectedCategory={selectedCategory}
                 priceRange={priceRange}
-                inStockOnly={inStockOnly}
+                minimumPrice={minimumPrice}
+                maximumPrice={maximumPrice}
                 activeFilterCount={activeFilterCount}
-                onSelectSeries={setSelectedSeries}
                 onSelectCategory={setSelectedCategory}
                 onSelectPriceRange={setPriceRange}
-                onToggleInStock={setInStockOnly}
+                onMinimumPriceChange={setMinimumPrice}
+                onMaximumPriceChange={setMaximumPrice}
                 onReset={resetFilters}
               />
             </aside>
@@ -3932,17 +3864,16 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
 
         <div style={{ marginTop: "var(--space-24)" }}>
           <BlindboxFilterControls
-            seriesOptions={seriesOptions}
             categoryOptions={categoryOptions}
-            selectedSeries={selectedSeries}
             selectedCategory={selectedCategory}
             priceRange={priceRange}
-            inStockOnly={inStockOnly}
+            minimumPrice={minimumPrice}
+            maximumPrice={maximumPrice}
             activeFilterCount={activeFilterCount}
-            onSelectSeries={setSelectedSeries}
             onSelectCategory={setSelectedCategory}
             onSelectPriceRange={setPriceRange}
-            onToggleInStock={setInStockOnly}
+            onMinimumPriceChange={setMinimumPrice}
+            onMaximumPriceChange={setMaximumPrice}
             onReset={resetFilters}
           />
         </div>

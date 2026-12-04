@@ -138,6 +138,7 @@ class AuctionOrder(UUIDPrimaryKey, CreatedAt, Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint("winning_amount_minor >= 0 AND buyer_fee_minor >= 0 AND shipping_quote_minor >= 0 AND total_due_minor >= 0", name="amounts_nonnegative"),
+        CheckConstraint("deposit_paid_minor >= 0 AND deposit_paid_minor <= total_due_minor", name="deposit_not_above_total"),
         CheckConstraint("length(currency_code) = 3", name="currency_iso_length"),
         Index("ix_auction_orders_buyer_created", "buyer_user_id", "created_at"),
         Index("ix_auction_orders_seller_status", "seller_profile_id", "status"),
@@ -155,6 +156,7 @@ class AuctionOrder(UUIDPrimaryKey, CreatedAt, Base):
     buyer_fee_minor: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     shipping_quote_minor: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     total_due_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    deposit_paid_minor: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     awarded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     payment_due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

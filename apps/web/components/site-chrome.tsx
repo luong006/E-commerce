@@ -7,10 +7,12 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AnimatedDrawer } from "@/components/motion-primitives";
 import { useStore, type PolicyKey } from "@/components/store-context";
 import { MOTION_TRANSITION, REDUCED_TRANSITION } from "@/lib/motion";
+import { useShoppingStore } from "@/components/shopping-store";
 
 const NAV_LINKS = [
   { href: "/", label: "Trang chủ" },
   { href: "/blindbox", label: "Blindbox" },
+  { href: "/shopping", label: "Mua sắm" },
   { href: "/auctions", label: "Đấu giá" },
   { href: "/journal", label: "Journal" },
   { href: "/policies", label: "Chính sách" },
@@ -39,6 +41,7 @@ export function SiteHeader() {
     setAuthModalOpen,
     logout,
   } = useStore();
+  const shoppingCart = useShoppingStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isDashboardActive = isRouteActive(pathname, "/dashboard");
@@ -161,8 +164,8 @@ export function SiteHeader() {
             <button
               type="button"
               className="h2h-cart-btn"
-              onClick={() => setCartDrawerOpen(true)}
-              aria-label={`Mở giỏ hàng (${cartCount} sản phẩm)`}
+              onClick={() => pathname.startsWith("/shopping") ? shoppingCart.openDrawer() : setCartDrawerOpen(true)}
+              aria-label={`Mở giỏ hàng (${pathname.startsWith("/shopping") ? shoppingCart.count : cartCount} sản phẩm)`}
             >
               <svg
                 width="17"
@@ -179,7 +182,7 @@ export function SiteHeader() {
                 <path d="M9 8V6a3 3 0 0 1 6 0v2" />
               </svg>
               <span>Giỏ</span>
-              <span className="h2h-cart-badge">{cartCount}</span>
+              <span className="h2h-cart-badge">{pathname.startsWith("/shopping") ? shoppingCart.count : cartCount}</span>
             </button>
 
             <button
@@ -277,10 +280,11 @@ export function SiteHeader() {
             className="h2h-btn h2h-btn-outline h2h-btn-full"
             onClick={() => {
               setMobileMenuOpen(false);
-              setCartDrawerOpen(true);
+              if (pathname.startsWith("/shopping")) shoppingCart.openDrawer();
+              else setCartDrawerOpen(true);
             }}
           >
-            Mở giỏ hàng ({cartCount})
+            Mở giỏ hàng ({pathname.startsWith("/shopping") ? shoppingCart.count : cartCount})
           </button>
 
           {user && (
@@ -326,6 +330,7 @@ export function SiteFooter() {
           <p className="h2h-footer-heading">Khám phá</p>
           <Link href="/">Trang chủ Editorial</Link>
           <Link href="/blindbox">Sàn Blindbox Đồ Cũ &amp; Tái Chế B2C</Link>
+          <Link href="/shopping">Mua sắm đồ 2Hand &amp; tái chế</Link>
           <Link href="/auctions">Sàn Đấu giá Đồ Cũ C2C</Link>
           <Link href="/journal">Hype2Hand Journal</Link>
           <Link href="/dashboard">Tài khoản & Dashboard</Link>

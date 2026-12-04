@@ -9,6 +9,7 @@ import {
   createSellerListing,
   createShopShipment,
   formatVnd,
+  listCollectorCatalog,
   listModerationListings,
   listSellerListings,
   listShopInventory,
@@ -23,6 +24,7 @@ import type {
   SellerListingItem,
   ShopInventoryItem,
   ShopOrderItem,
+  CollectorCatalogItem,
 } from "@/lib/types";
 
 type AuthMode = "login" | "register";
@@ -517,6 +519,7 @@ function DashboardWorkspace({
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("buyer");
   const [loadingData, setLoadingData] = useState(false);
+  const [collectorCatalog, setCollectorCatalog] = useState<CollectorCatalogItem[]>([]);
 
   // Seller states
   const [sellerName, setSellerName] = useState("");
@@ -594,6 +597,10 @@ function DashboardWorkspace({
           if (invRes) setShopInventory(invRes.items || []);
           if (ordRes) setShopOrders(ordRes.items || []);
         }
+        if (!tab || tab === "buyer") {
+          const res = await listCollectorCatalog().catch(() => null);
+          if (res) setCollectorCatalog(res.items || []);
+        }
       } finally {
         setLoadingData(false);
       }
@@ -621,6 +628,8 @@ function DashboardWorkspace({
         if (!cancelled && invRes) setShopInventory(invRes.items || []);
         if (!cancelled && ordRes) setShopOrders(ordRes.items || []);
       }
+      const collRes = await listCollectorCatalog().catch(() => null);
+      if (!cancelled && collRes) setCollectorCatalog(collRes.items || []);
     };
     void syncInitial();
     return () => {

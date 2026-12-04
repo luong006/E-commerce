@@ -18,6 +18,18 @@ from app.db.models.blindbox import (
     UserCollectorCard,
 )
 from app.db.models.identity import Address, AuthSession, PolicyAcceptance, Role, SellerProfile, User, UserRole
+from app.db.models.marketplace import (
+    AuctionRoom,
+    AuctionRoomDepositEvent,
+    AuctionRoomLot,
+    AuctionRoomParticipant,
+    RecommerceCartItem,
+    RecommerceOrder,
+    RecommerceOrderItem,
+    RecommerceProduct,
+    RecommerceProductImage,
+    RecommerceReview,
+)
 from app.db.models.operations import (
     AuditEvent,
     Notification,
@@ -38,5 +50,7 @@ __all__ = [
     "ListingReview", "Notification", "PaymentAttempt", "PaymentEvent", "PolicyAcceptance",
     "Refund", "Role", "SellerProfile", "Shipment", "ShipmentEvent", "ShopInventory",
     "ShopOrder", "ShopOrderItem", "SupportCase", "SupportMessage", "User",
-    "UserCollectorCard", "UserRole",
+    "UserCollectorCard", "UserRole", "RecommerceProduct", "RecommerceProductImage",
+    "RecommerceCartItem", "RecommerceOrder", "RecommerceOrderItem", "RecommerceReview",
+    "AuctionRoom", "AuctionRoomLot", "AuctionRoomParticipant", "AuctionRoomDepositEvent",
 ]

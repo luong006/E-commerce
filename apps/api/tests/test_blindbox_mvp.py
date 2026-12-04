@@ -117,6 +117,7 @@ def test_blindbox_vertical_slice(api):
             "address_line": "Test address",
         },
         "shipping_minor": 30000,
+        "payment_method": "bank_transfer",
     })
     assert checkout.status_code == 200, checkout.text
     checkout_data = checkout.json()
@@ -138,6 +139,50 @@ def test_blindbox_vertical_slice(api):
     )
     assert paid_again.status_code == 200
     assert paid_again.json()["idempotent"] is True
+
+
+def test_cod_confirmation_stays_due_on_delivery(api):
+    client, ids = api
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "cod-buyer@example.test",
+        "password": "secure123",
+        "display_name": "COD Buyer",
+    })
+    assert registered.status_code == 201
+    headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
+
+    cart = client.post("/api/v1/blindboxes/carts").json()
+    add = client.post(
+        f"/api/v1/blindboxes/carts/{cart['cart_id']}/items",
+        params={"guest_token": cart["guest_token"]},
+        json={"sku_id": ids["sku"], "quantity": 1},
+    )
+    assert add.status_code == 200
+    checkout = client.post("/api/v1/blindboxes/checkout", headers=headers, json={
+        "cart_id": cart["cart_id"],
+        "guest_token": cart["guest_token"],
+        "shipping_address": {"address_line": "Test address"},
+        "shipping_minor": 0,
+        "payment_method": "cod",
+    })
+    assert checkout.status_code == 200, checkout.text
+    order_id = checkout.json()["order_id"]
+
+    confirmed = client.post(f"/api/v1/blindboxes/orders/{order_id}/confirm-cod", headers=headers)
+    assert confirmed.status_code == 200
+    assert confirmed.json()["order_status"] == "confirmed"
+    assert confirmed.json()["payment_status"] == "due_on_delivery"
+
+    repeated = client.post(f"/api/v1/blindboxes/orders/{order_id}/confirm-cod", headers=headers)
+    assert repeated.status_code == 200
+    assert repeated.json()["idempotent"] is True
+
+    simulated_paid = client.post(
+        f"/api/v1/blindboxes/payment-attempts/{checkout.json()['payment_attempt_id']}/simulate",
+        headers=headers,
+        json={"result": "success"},
+    )
+    assert simulated_paid.status_code == 409
 
 
 def test_checkout_requires_authenticated_buyer(api):
@@ -275,6 +320,7 @@ def test_collector_cards_support_lucky_and_yugioh_fallback(tmp_path):
                 "cart_id": cart["cart_id"],
                 "guest_token": cart["guest_token"],
                 "shipping_address": {"recipient_name": "Card Buyer", "address_line": "HCM"},
+                "payment_method": "bank_transfer",
             })
             assert checkout.status_code == 200
             paid = client.post(

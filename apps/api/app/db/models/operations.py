@@ -25,6 +25,12 @@ ORDER_REFERENCE_XOR = (
     "(shop_order_id IS NULL AND auction_order_id IS NOT NULL)"
 )
 
+PAYMENT_ORDER_REFERENCE_XOR = (
+    "(shop_order_id IS NOT NULL AND auction_order_id IS NULL AND recommerce_order_id IS NULL) OR "
+    "(shop_order_id IS NULL AND auction_order_id IS NOT NULL AND recommerce_order_id IS NULL) OR "
+    "(shop_order_id IS NULL AND auction_order_id IS NULL AND recommerce_order_id IS NOT NULL)"
+)
+
 
 class AuditEvent(UUIDPrimaryKey, Base):
     __tablename__ = "audit_events"
@@ -46,18 +52,20 @@ class AuditEvent(UUIDPrimaryKey, Base):
 class PaymentAttempt(UUIDPrimaryKey, CreatedAt, Base):
     __tablename__ = "payment_attempts"
     __table_args__ = (
-        CheckConstraint(ORDER_REFERENCE_XOR, name="exactly_one_order"),
+        CheckConstraint(PAYMENT_ORDER_REFERENCE_XOR, name="exactly_one_order"),
         CheckConstraint("amount_minor >= 0", name="amount_nonnegative"),
         CheckConstraint("length(currency_code) = 3", name="currency_iso_length"),
         UniqueConstraint("provider_code", "idempotency_key", name="uq_payment_provider_idempotency"),
         UniqueConstraint("provider_code", "provider_intent_id", name="uq_payment_provider_intent"),
         Index("ix_payment_attempts_shop_status", "shop_order_id", "status"),
         Index("ix_payment_attempts_auction_status", "auction_order_id", "status"),
+        Index("ix_payment_attempts_recommerce_status", "recommerce_order_id", "status"),
         Index("ix_payment_attempts_status_updated", "status", "updated_at"),
     )
 
     shop_order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("shop_orders.id", ondelete="RESTRICT"))
     auction_order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("auction_orders.id", ondelete="RESTRICT"))
+    recommerce_order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("recommerce_orders.id", ondelete="RESTRICT"))
     attempt_number: Mapped[int] = mapped_column(nullable=False)
     provider_code: Mapped[str] = mapped_column(String(40), nullable=False)
     provider_intent_id: Mapped[str | None] = mapped_column(String(160))
