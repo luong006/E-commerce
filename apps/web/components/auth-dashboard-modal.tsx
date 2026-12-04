@@ -286,8 +286,8 @@ export function AuthModal() {
             Đăng nhập &amp; Thành viên Hype2Hand
           </h2>
           <p className="h2h-modal-subtitle">
-            Truy cập đơn hàng Blindbox, tham gia đấu giá C2C ký quỹ và quản lý
-            quyền kiểm định theo vai trò.
+            Theo dõi đơn Blindbox, tham gia đấu giá C2C và mở dashboard theo
+            quyền của tài khoản.
           </p>
         </div>
         <button
@@ -338,8 +338,8 @@ export function AuthModal() {
               color: "var(--color-sand)",
             }}
           >
-            Mọi giao dịch Blindbox nguyên seal và phiên đấu giá C2C được bảo
-            chứng minh bạch qua kiểm định 7 bước và thanh toán chuẩn xác.
+            Thông tin đơn hàng, trạng thái thanh toán mô phỏng và hoạt động đấu
+            giá được hiển thị theo dữ liệu hệ thống.
           </p>
 
           <div

@@ -50,8 +50,6 @@ import type {
 export type { LocalCartItem } from "@/lib/types";
 export type AuctionListItem = AuctionSummary;
 
-export type VnPaymentMethod = "vietqr" | "momo" | "vnpay" | "bnpl" | "cod";
-
 export type PolicyKey = "privacy" | "returns" | "disputes" | "inspection";
 
 export interface NoticeState {
@@ -139,8 +137,6 @@ export interface StoreContextValue {
   checkoutLoading: boolean;
   checkoutResult: CheckoutResponse | null;
   paymentStatus: SimulatePaymentResponse | null;
-  paymentMethod: VnPaymentMethod;
-  setPaymentMethod: (method: VnPaymentMethod) => void;
   submitCheckout: (
     shippingAddress: Record<string, unknown>
   ) => Promise<CheckoutResponse | null>;
@@ -215,8 +211,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     useState<CheckoutResponse | null>(null);
   const [paymentStatus, setPaymentStatus] =
     useState<SimulatePaymentResponse | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<VnPaymentMethod>("vietqr");
-
   const [buyerOrders, setBuyerOrders] = useState<BuyerOrderItem[]>([]);
   const [revealOrder, setRevealOrder] = useState<BuyerOrderItem | null>(null);
 
@@ -617,10 +611,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const checkout = await checkoutBlindbox(token, {
           cart_id: checkoutSession.cartId,
           guest_token: checkoutSession.guestToken,
-          shipping_address: {
-            ...shippingAddress,
-            payment_method: paymentMethod,
-          },
+          shipping_address: shippingAddress,
           shipping_minor: DEFAULT_SHIPPING_MINOR,
         });
 
@@ -638,7 +629,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setCheckoutLoading(false);
       }
     },
-    [cartItems, notify, paymentMethod, requireBlindboxAuth, token]
+    [cartItems, notify, requireBlindboxAuth, token]
   );
 
   const simulateCheckoutPayment = useCallback(
@@ -828,8 +819,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       checkoutLoading,
       checkoutResult,
       paymentStatus,
-      paymentMethod,
-      setPaymentMethod,
       submitCheckout,
       simulateCheckoutPayment,
       clearCheckoutResult,
@@ -886,7 +875,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       checkoutLoading,
       checkoutResult,
       paymentStatus,
-      paymentMethod,
       submitCheckout,
       simulateCheckoutPayment,
       clearCheckoutResult,

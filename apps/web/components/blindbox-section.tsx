@@ -571,8 +571,8 @@ function RevealStageExperience({
           </h2>
           <p className="h2h-modal-subtitle">
             {isRealOrder
-              ? "Hiệu ứng mở hộp 6 giai đoạn gắn trực tiếp với bản ghi đơn hàng từ hệ thống."
-              : "Bản xem trước hiệu ứng — Kết quả thật gắn với đơn hàng đã thanh toán."}
+              ? "Hiệu ứng 6 giai đoạn gắn với đơn hàng đã thanh toán; biến thể được phân bổ thực tế chưa hiển thị trong MVP."
+              : "Bản xem trước hiệu ứng — chưa tạo đơn và không xác định vật phẩm nhận được."}
           </p>
         </div>
         <button
@@ -602,7 +602,7 @@ function RevealStageExperience({
             color: "var(--color-deep-brown)",
           }}
         >
-          Bản xem trước hiệu ứng — Kết quả thật gắn với đơn hàng đã thanh toán
+          Bản xem trước hiệu ứng — không tạo đơn và không phân bổ vật phẩm.
         </div>
       )}
 
@@ -621,7 +621,7 @@ function RevealStageExperience({
         >
           Đơn hàng đang có trạng thái thanh toán{" "}
           <strong>{revealOrder.payment_status}</strong>. Vui lòng hoàn tất thanh
-          toán để xác nhận phân bổ chính thức.
+          toán để xem trải nghiệm mở hộp minh họa gắn với đơn này.
         </div>
       )}
 
@@ -943,7 +943,7 @@ function RevealStageExperience({
                 className="h2h-eyebrow"
                 style={{ color: "var(--color-champagne)" }}
               >
-                Ánh sáng mở nắp · Đang đọc phân bổ hệ thống...
+                Ánh sáng mở nắp · Hiệu ứng mở hộp minh họa
               </span>
             </motion.div>
           )}
@@ -1010,8 +1010,8 @@ function RevealStageExperience({
 
               {isRealOrder && revealOrder ? (
                 <div style={{ display: "grid", gap: "10px" }}>
-                  <span className="h2h-badge h2h-badge-live">
-                    Phân bổ từ Backend
+                  <span className="h2h-badge h2h-badge-limited">
+                    Đơn hàng đã thanh toán
                   </span>
                   <h3
                     className="h2h-serif"
@@ -1077,10 +1077,10 @@ function RevealStageExperience({
                       lineHeight: 1.5,
                     }}
                   >
-                    Kết quả mở hộp gắn trực tiếp với bản ghi đơn hàng{" "}
-                    <strong>{revealOrder.order_number}</strong> đã thanh toán —
-                    hệ thống không tự sinh vật phẩm ngẫu nhiên giả trên trình
-                    duyệt.
+                    Trải nghiệm này gắn với đơn hàng{" "}
+                    <strong>{revealOrder.order_number}</strong>. MVP hiện chưa
+                    phân bổ hoặc lưu biến thể sản phẩm cụ thể; hình ảnh đang hiển
+                    thị chỉ minh họa hiệu ứng mở hộp.
                   </p>
                 </div>
               ) : (
@@ -1152,8 +1152,8 @@ function RevealStageExperience({
               onClick={handleConfirmCollect}
             >
               {savingCollect
-                ? "Đang lưu vào Bộ sưu tập..."
-                : "Lưu vào Bộ sưu tập & Đóng"}
+                ? "Đang lưu lịch sử trải nghiệm..."
+                : "Lưu lịch sử trải nghiệm & Đóng"}
             </button>
           </LuxuryButtonMotion>
         ) : (
@@ -1760,7 +1760,7 @@ function BlindboxQuickViewModal({
                 }}
               >
                 <span style={{ fontSize: "12px", color: "var(--color-taupe)" }}>
-                  Giữ tồn kho 30 phút khi tạo đơn · Thanh toán 5 cổng VN.
+                  Giữ tồn kho 30 phút khi tạo đơn · Thanh toán mô phỏng.
                 </span>
                 <button
                   type="button"
@@ -2375,9 +2375,9 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                     fontSize: "15px",
                   }}
                 >
-                  Chọn nhanh từng hộp Blindbox B2C chính hãng do Hype2Hand đóng
-                  gói — minh bạch mã SKU, tồn kho thực tế, tỷ lệ ngẫu nhiên và
-                  thanh toán 5 cổng Việt Nam.
+                  Chọn Blindbox từ catalog H2H Mall, xem mã SKU, tồn kho và
+                  thông tin ngẫu nhiên trước khi đặt hàng. Thanh toán hiện là
+                  mô phỏng, không kết nối cổng thu tiền thật.
                 </p>
 
                 <div
@@ -2532,8 +2532,8 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                   desc: "Gian hàng B2C trực tiếp từ Hype2Hand",
                 },
                 {
-                  title: "100% Chính Hãng",
-                  desc: "Kiểm chứng nguồn gốc & mã SKU",
+                  title: "Thông tin sản phẩm",
+                  desc: "Series và mã SKU hiển thị rõ ràng",
                 },
                 {
                   title: "Nguyên Seal",
@@ -3362,9 +3362,9 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                         fontSize: "14px",
                       }}
                     >
-                      Hoàn tất thanh toán đơn Blindbox để mở khóa phân bổ thật
-                      từ hệ thống, hoặc xem trước hiệu ứng mở hộp 6 giai đoạn
-                      ngay bây giờ.
+                      Thanh toán mô phỏng để mở trải nghiệm gắn với đơn hàng;
+                      biến thể sản phẩm cụ thể hiện chưa được phân bổ trong hệ
+                      thống. Bạn cũng có thể xem trước hiệu ứng.
                     </p>
 
                     <div

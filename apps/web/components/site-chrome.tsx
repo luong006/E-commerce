@@ -45,7 +45,7 @@ export function SiteHeader() {
 
   return (
     <>
-      <header className="h2h-header">
+      <header className={`h2h-header${pathname.startsWith("/auctions") ? " h2h-header-auction" : ""}`}>
         <div className="h2h-header-inner">
           <Link className="h2h-brand" href="/" aria-label="Hype2Hand Trang chủ">
             <span className="h2h-brand-mark" aria-hidden="true">

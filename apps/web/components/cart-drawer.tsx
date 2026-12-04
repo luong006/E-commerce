@@ -4,49 +4,9 @@ import { useState, type FormEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { AnimatedDrawer } from "@/components/motion-primitives";
-import { useStore, type VnPaymentMethod } from "@/components/store-context";
+import { useStore } from "@/components/store-context";
 import { formatVnd } from "@/lib/api";
 import { resolveBlindboxMedia } from "@/lib/catalog-media";
-
-interface VnPaymentOption {
-  id: VnPaymentMethod;
-  label: string;
-  badge: string;
-  description: string;
-}
-
-const VN_PAYMENT_OPTIONS: readonly VnPaymentOption[] = [
-  {
-    id: "vietqr",
-    label: "VietQR",
-    badge: "Napas 24/7",
-    description: "Quét mã QR chuyển khoản liên ngân hàng tức thì.",
-  },
-  {
-    id: "momo",
-    label: "Ví MoMo",
-    badge: "Ví điện tử",
-    description: "Thanh toán một chạm qua ứng dụng MoMo.",
-  },
-  {
-    id: "vnpay",
-    label: "VNPay QR",
-    badge: "ATM / Visa",
-    description: "Hỗ trợ QR ngân hàng, thẻ nội địa và thẻ quốc tế.",
-  },
-  {
-    id: "bnpl",
-    label: "Fundiin BNPL",
-    badge: "Trả sau 0%",
-    description: "Chia 3 kỳ thanh toán không lãi suất cho đơn sưu tầm.",
-  },
-  {
-    id: "cod",
-    label: "COD có kiểm định",
-    badge: "Đồng kiểm",
-    description: "Thanh toán khi nhận hàng và kiểm tra tem niêm phong.",
-  },
-];
 
 export function CartDrawer() {
   const router = useRouter();
@@ -64,8 +24,6 @@ export function CartDrawer() {
     checkoutLoading,
     checkoutResult,
     paymentStatus,
-    paymentMethod,
-    setPaymentMethod,
     submitCheckout,
     simulateCheckoutPayment,
     clearCheckoutResult,
@@ -79,10 +37,6 @@ export function CartDrawer() {
 
   const fullNameValue = fullNameInput ?? user?.display_name ?? "";
   const totalWithShipping = cartSubtotalMinor + shippingMinor;
-  const activePaymentOption =
-    VN_PAYMENT_OPTIONS.find((item) => item.id === paymentMethod) ??
-    VN_PAYMENT_OPTIONS[0];
-
   const currentPaymentState =
     paymentStatus?.payment_status ?? checkoutResult?.payment_status ?? "";
   const currentOrderState =
@@ -186,8 +140,7 @@ export function CartDrawer() {
               Trạng thái đơn: <strong>{currentOrderState}</strong>
             </div>
             <div style={{ fontSize: "13px", color: "var(--color-deep-brown)" }}>
-              Phương thức: <strong>{activePaymentOption.label}</strong> (
-              {activePaymentOption.badge})
+              Phương thức: <strong>Thanh toán mô phỏng</strong>
             </div>
             <div style={{ fontSize: "14px", color: "var(--color-obsidian)" }}>
               Tổng thanh toán:{" "}
@@ -257,8 +210,7 @@ export function CartDrawer() {
                   lineHeight: 1.6,
                 }}
               >
-                Cổng mô phỏng cho <strong>{activePaymentOption.label}</strong>:{" "}
-                {activePaymentOption.description}
+                Đây là mô phỏng thanh toán. Không kết nối cổng thanh toán thật và không thu tiền.
               </p>
 
               <div style={{ display: "grid", gap: "8px" }}>
@@ -536,33 +488,10 @@ export function CartDrawer() {
                   gap: "8px",
                 }}
               >
-                <span
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: 600,
-                    letterSpacing: "0.08em",
-                    textTransform: "uppercase",
-                    color: "var(--color-taupe)",
-                  }}
-                >
-                  5 phương thức thanh toán Việt Nam hỗ trợ
-                </span>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                  {VN_PAYMENT_OPTIONS.map((option) => (
-                    <span
-                      key={option.id}
-                      className="h2h-badge h2h-badge-new"
-                      style={{
-                        textTransform: "none",
-                        letterSpacing: "0.01em",
-                        fontSize: "11px",
-                        padding: "5px 10px",
-                      }}
-                    >
-                      {option.label}
-                    </span>
-                  ))}
-                </div>
+                <span className="h2h-eyebrow">THANH TOÁN DEMO</span>
+                <p style={{ margin: 0, color: "var(--color-deep-brown)", fontSize: "13px", lineHeight: 1.6 }}>
+                  Checkout dùng mô phỏng để kiểm thử luồng đơn hàng. Hiện chưa kết nối VietQR, MoMo, VNPay, BNPL hoặc COD.
+                </p>
               </div>
 
               <button
@@ -636,72 +565,10 @@ export function CartDrawer() {
                 />
               </label>
 
-              {/* 5 Vietnam Payment Methods */}
               <div className="h2h-field">
-                <span className="h2h-field-label">
-                  Phương thức thanh toán Việt Nam
-                </span>
-                <div
-                  role="radiogroup"
-                  aria-label="Chọn phương thức thanh toán"
-                  style={{ display: "grid", gap: "8px" }}
-                >
-                  {VN_PAYMENT_OPTIONS.map((option) => {
-                    const selected = paymentMethod === option.id;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => setPaymentMethod(option.id)}
-                        style={{
-                          textAlign: "left",
-                          padding: "10px 12px",
-                          borderRadius: "10px",
-                          border: selected
-                            ? "1.5px solid var(--color-obsidian)"
-                            : "1px solid var(--color-sand)",
-                          background: selected
-                            ? "var(--color-warm-cream)"
-                            : "#ffffff",
-                          cursor: "pointer",
-                          display: "grid",
-                          gap: "2px",
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "8px",
-                          }}
-                        >
-                          <strong
-                            style={{
-                              fontSize: "13px",
-                              color: "var(--color-obsidian)",
-                            }}
-                          >
-                            {selected ? "● " : "○ "}
-                            {option.label}
-                          </strong>
-                          <span className="h2h-badge h2h-badge-new">
-                            {option.badge}
-                          </span>
-                        </div>
-                        <small
-                          style={{
-                            fontSize: "12px",
-                            color: "var(--color-taupe)",
-                          }}
-                        >
-                          {option.description}
-                        </small>
-                      </button>
-                    );
-                  })}
+                <span className="h2h-field-label">Thanh toán</span>
+                <div className="h2h-notice h2h-notice-info" role="note" style={{ position: "static", maxWidth: "none" }}>
+                  Chế độ mô phỏng — không kết nối cổng thanh toán thật và không thu tiền.
                 </div>
               </div>
 

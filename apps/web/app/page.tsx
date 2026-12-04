@@ -1,5 +1,5 @@
-import { LandingEditorial } from "@/components/landing-editorial";
+import { HomeEditorial } from "@/components/home-editorial";
 
 export default function HomePage() {
-  return <LandingEditorial />;
+  return <HomeEditorial />;
 }
