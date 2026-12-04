@@ -40,13 +40,17 @@ export function ShoppingSection() {
   async function loadCatalog(filters?: { category?: string; search?: string; min_price?: number; max_price?: number }, includeRails = false) {
     setLoading(true);
     try {
-      const requests = [
+      const [categoryResult, productResult] = await Promise.all([
         listShoppingCategories(),
         listShoppingProducts({ ...filters, sort: "newest", limit: 100, offset: 0 }),
-      ] as const;
-      const [categoryResult, productResult] = await Promise.all(requests);
+      ]);
+      let catalogItems = productResult.items;
+      if (productResult.total > catalogItems.length) {
+        const nextPage = await listShoppingProducts({ ...filters, sort: "newest", limit: 100, offset: 100 });
+        catalogItems = [...catalogItems, ...nextPage.items];
+      }
       setCategories(categoryResult.items);
-      setProducts(productResult.items);
+      setProducts(catalogItems);
       if (includeRails) {
         const [ratingResult, latestResult] = await Promise.all([
           listShoppingProducts({ sort: "rating", limit: 6, offset: 0 }),

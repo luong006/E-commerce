@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"))
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import app.db.models  # noqa: F401
@@ -337,7 +337,7 @@ def _archive_legacy_demo_items(db: Session) -> int:
 
 
 def seed_blindboxes(db: Session) -> int:
-    """Idempotently seed 10 pre-loved/upcycled categories x 10 blindbox products = 100 items."""
+    """Idempotently seed 10 pre-loved/upcycled categories x 20 blindbox products = 200 items."""
     count = _archive_legacy_demo_items(db)
     brand = upsert_brand(db, "Hype2Hand ReLoved", "hype2hand-originals")
 
@@ -351,17 +351,23 @@ def seed_blindboxes(db: Session) -> int:
         upcycled_ratio = str(cat_spec["upcycled_ratio"])
         base_price = int(cat_spec["base_price"])
         items: list[tuple[str, str]] = cat_spec["items"]  # type: ignore[assignment]
+        # Two catalog editions per base item: 10 base items x 2 = 20 products per category.
+        editions = [
+            (item_slug, title, 0) for item_slug, title in items
+        ] + [
+            (f"{item_slug}-suu-tam", f"{title} · Bản sưu tầm", 1) for item_slug, title in items
+        ]
 
         category, cat_changed = upsert_category(db, cat_name, cat_slug, is_active=True)
         if cat_changed:
             count += 1
 
-        for item_idx, (item_slug, title) in enumerate(items, start=1):
+        for item_idx, (item_slug, title, edition_idx) in enumerate(editions, start=1):
             product_number += 1
             condition_pct = 85 + ((cat_idx * 3 + item_idx * 5) % 14)  # 85% - 98%
             grade_label = _condition_grade_label(condition_pct)
             slug = f"{cat_slug}-{item_slug}-{product_number:03d}"
-            price_minor = base_price + ((item_idx - 1) % 5) * 15000
+            price_minor = base_price + ((item_idx - 1) % 5) * 15000 + edition_idx * 25000
             stock = 6 + ((product_number + cat_idx) % 10)
             sku_code = f"H2H-REL-{product_number:03d}"
 
@@ -676,6 +682,80 @@ def seed_auctions(db: Session) -> int:
             ))
             count += 1
 
+    # Expand the auction floor to 200 sessions: the 10 curated lots above plus 190
+    # generated pre-loved lots spread across every catalog category and edition.
+    condition_cycle = ["used_like_new", "used_good", "used_fair", "upcycled"]
+    total_listings = db.execute(select(func.count()).select_from(AuctionListing)).scalar_one()
+    target_listings = 200
+    generated = 0
+    for cat_idx, cat_spec in enumerate(CATALOG_DATA, start=1):
+        category = category_map[str(cat_spec["slug"])]
+        for edition_idx, suffix in enumerate(("", " · Lô sưu tầm")):
+            for item_idx, (_item_slug, base_title) in enumerate(cat_spec["items"], start=1):  # type: ignore[assignment]
+                if total_listings >= target_listings:
+                    break
+                title = f"{base_title}{suffix}"
+                existing = db.execute(
+                    select(AuctionListing).where(AuctionListing.title == title)
+                ).scalar_one_or_none()
+                if existing is not None:
+                    continue
+                slot = generated % 6
+                if slot < 3:
+                    starts_at = now - timedelta(hours=1 + generated % 12)
+                    ends_at = now + timedelta(hours=3 + generated % 60)
+                elif slot == 3:
+                    starts_at = now + timedelta(hours=1 + generated % 24)
+                    ends_at = starts_at + timedelta(days=1)
+                elif slot == 4:
+                    starts_at = now + timedelta(days=1 + generated % 5)
+                    ends_at = starts_at + timedelta(days=2)
+                else:
+                    starts_at = now - timedelta(days=3)
+                    ends_at = now - timedelta(days=1)
+                condition = condition_cycle[(cat_idx + item_idx) % len(condition_cycle)]
+                starting_bid = int(cat_spec["base_price"]) * (2 + item_idx % 3) + edition_idx * 100000
+                increment = max(10000, (starting_bid // 20 // 10000) * 10000)
+                listing = AuctionListing(
+                    seller_profile_id=seller_profile.id,
+                    category_id=category.id,
+                    title=title,
+                    description=(
+                        f"{title} thuộc nhóm {cat_spec['name']}. "
+                        "Lô đấu giá đồ cũ/tái chế đã được kiểm tra tình trạng và công khai khuyết điểm."
+                    ),
+                    condition_code=condition,
+                    defects_disclosure=(
+                        "Đã kiểm tra ngoại hình và chức năng; dấu sử dụng được mô tả theo tình trạng thực tế."
+                    ),
+                    included_items="Sản phẩm chính và phụ kiện hiện có theo ảnh/mô tả.",
+                    provenance_note="Nguồn hàng tuyển chọn từ cộng đồng H2H ReLoved.",
+                    status="active",
+                    moderation_status="approved",
+                    approved_at=now,
+                )
+                db.add(listing)
+                db.flush()
+                db.add(AuctionSession(
+                    listing_id=listing.id,
+                    status="live" if starts_at <= now < ends_at else "scheduled",
+                    starting_bid_minor=starting_bid,
+                    minimum_increment_minor=increment,
+                    currency_code="VND",
+                    starts_at=starts_at,
+                    ends_at=ends_at,
+                    bid_rule_version="demo-v2",
+                    anti_sniping_window_seconds=60,
+                    anti_sniping_extension_seconds=120,
+                ))
+                generated += 1
+                total_listings += 1
+                count += 1
+            if total_listings >= target_listings:
+                break
+        if total_listings >= target_listings:
+            break
+
     return count
 
 
@@ -787,65 +867,160 @@ def seed_shopping_products(db: Session) -> int:
                 sort_order=sort_order,
             ))
             changed += 1
+    # Expand every category to 20 products so the demo catalog has 200 re-commerce items.
+    category_images = {
+        "trang-suc-tai-che": "/images/cat-jewelry.jpg",
+        "do-choi-retro": "/images/cat-toys.jpg",
+        "thoi-trang-vintage": "/images/cat-fashion.jpg",
+        "tui-denim-da-tai-che": "/images/cat-leather-denim.jpg",
+        "dong-ho-kinh-mat": "/images/cat-watches.jpg",
+        "cong-nghe-retro": "/images/cat-tech.jpg",
+        "gom-su-decor": "/images/cat-ceramics.jpg",
+        "sach-bang-dia-cu": "/images/cat-books.jpg",
+        "phu-kien-thu-cung-xanh": "/images/cat-pets.jpg",
+        "ky-vat-qua-tai-sinh": "/images/cat-keepsake.jpg",
+    }
+    condition_cycle = ["used_like_new", "used_good", "upcycled", "used_fair"]
+    condition_notes = {
+        "used_like_new": "Đã kiểm tra, vệ sinh và đóng gói; có thể còn dấu sử dụng rất nhẹ.",
+        "used_good": "Có dấu sử dụng thông thường, tình trạng thực tế được ghi rõ trong mô tả.",
+        "upcycled": "Sản phẩm tái chế từ vật liệu cũ; màu sắc và vân bề mặt có thể khác nhau.",
+        "used_fair": "Có khuyết điểm đã công khai; phù hợp để sử dụng hoặc phục hồi thêm.",
+    }
+    generated_number = 1000
+    for cat_idx, cat_spec in enumerate(CATALOG_DATA, start=1):
+        cat_slug = str(cat_spec["slug"])
+        cat_name = str(cat_spec["name"])
+        category, _ = upsert_category(db, cat_name, cat_slug, is_active=True)
+        existing_titles = set(
+            db.execute(
+                select(RecommerceProduct.title).where(RecommerceProduct.category_id == category.id)
+            ).scalars().all()
+        )
+        current_count = len(existing_titles)
+        if current_count >= 20:
+            continue
+        candidate_titles: list[str] = []
+        for _item_slug, title in cat_spec["items"]:  # type: ignore[assignment]
+            if title not in existing_titles:
+                candidate_titles.append(title)
+        for _item_slug, title in cat_spec["items"]:  # type: ignore[assignment]
+            candidate = f"{title} · Bản tuyển chọn"
+            if candidate not in existing_titles:
+                candidate_titles.append(candidate)
+        image_url = category_images.get(cat_slug, "/images/cat-fashion.jpg")
+        for offset, title in enumerate(candidate_titles):
+            if current_count >= 20:
+                break
+            generated_number += 1
+            condition = condition_cycle[(cat_idx + offset) % len(condition_cycle)]
+            price = int(cat_spec["base_price"]) + (offset % 7) * 35000 + cat_idx * 12000
+            slug = f"{cat_slug}-sp-{generated_number:04d}"
+            product = db.execute(
+                select(RecommerceProduct).where(RecommerceProduct.slug == slug)
+            ).scalar_one_or_none()
+            if product is not None:
+                current_count += 1
+                continue
+            seller = shopping_sellers[generated_number % len(shopping_sellers)]
+            product = RecommerceProduct(
+                seller_profile_id=seller.id,
+                category_id=category.id,
+                title=title,
+                slug=slug,
+                description=(
+                    f"{title} thuộc nhóm {cat_name}. "
+                    f"Tình trạng: {condition_notes[condition]} "
+                    "Sản phẩm đã được kiểm tra trước khi đăng bán và có chính sách đổi trả theo H2H."
+                ),
+                condition_code=condition,
+                defects_disclosure=condition_notes[condition],
+                included_items="Sản phẩm chính kèm phụ kiện hiện có; xem mô tả và ảnh thực tế.",
+                price_minor=price,
+                currency_code="VND",
+                stock_quantity=1 + (generated_number % 4),
+                reserved_quantity=0,
+                status="active",
+                published_at=datetime.now(timezone.utc),
+            )
+            db.add(product)
+            db.flush()
+            for sort_order, gallery_url in enumerate(
+                [image_url, "/images/collection-accessories.png", "/images/hero-editorial.png"]
+            ):
+                db.add(RecommerceProductImage(
+                    product_id=product.id,
+                    image_url=gallery_url,
+                    alt_text=f"{title} · ảnh {sort_order + 1}",
+                    sort_order=sort_order,
+                ))
+            current_count += 1
+            changed += 1
     return prerequisite_changes + changed
 
 
-DEMO_ROOM_TITLE = "Phòng đấu giá demo · Đồ sưu tầm tuyển chọn"
+DEMO_ROOM_TITLES = tuple(
+    f"Phòng đấu giá demo {index:02d} · Đồ sưu tầm tuyển chọn" for index in range(1, 6)
+)
+DEMO_ROOM_TITLE = DEMO_ROOM_TITLES[0]
 
 
 def seed_auction_rooms(db: Session) -> int:
-    """Create one sequential demo room with 4 lots, using approved sessions that
-    are not already part of another room. Idempotent by room title."""
-    existing = db.execute(
-        select(AuctionRoom).where(AuctionRoom.title == DEMO_ROOM_TITLE)
-    ).scalar_one_or_none()
-    if existing is not None:
-        return 0
-
-    sessions = db.execute(
-        select(AuctionSession)
-        .join(AuctionListing, AuctionListing.id == AuctionSession.listing_id)
-        .where(AuctionListing.moderation_status == "approved")
-        .where(~AuctionSession.id.in_(select(AuctionRoomLot.auction_session_id)))
-        .where(~AuctionSession.id.in_(select(Bid.auction_session_id)))
-        .order_by(AuctionSession.starts_at)
-        .limit(4)
-    ).scalars().all()
-    if len(sessions) < 3:
-        return 0
-
+    """Create five sequential demo rooms with 4 lots each, using approved
+    sessions that are not already part of another room. Idempotent by title."""
+    count = 0
     now = datetime.now(timezone.utc)
-    rate_bps = 500
-    reference_value_minor = sum(session.starting_bid_minor for session in sessions)
-    room = AuctionRoom(
-        title=DEMO_ROOM_TITLE,
-        description=(
-            "Bốn lô đồ sưu tầm được đấu lần lượt. Người tham gia cọc vào phòng, "
-            "cọc được hoàn sau khi phòng kết thúc; người thắng mỗi lô cọc sản phẩm "
-            "trước khi phòng mở lô tiếp theo."
-        ),
-        status="scheduled",
-        entry_deposit_minor=max(1, (reference_value_minor * rate_bps + 9999) // 10000),
-        entry_deposit_rate_bps=rate_bps,
-        lot_deposit_rate_bps=1000,
-        countdown_seconds=15,
-        callout_interval_seconds=5,
-        current_position=0,
-        starts_at=now - timedelta(minutes=1),
-    )
-    db.add(room)
-    db.flush()
-    for position, session in enumerate(sessions, start=1):
-        db.add(AuctionRoomLot(
-            room_id=room.id,
-            auction_session_id=session.id,
-            position=position,
-            status="queued",
-        ))
-        session.status = "scheduled"
-        session.starts_at = room.starts_at
-        session.ends_at = room.starts_at + timedelta(seconds=room.countdown_seconds)
-    return 1
+    for room_title in DEMO_ROOM_TITLES:
+        existing = db.execute(
+            select(AuctionRoom).where(AuctionRoom.title == room_title)
+        ).scalar_one_or_none()
+        if existing is not None:
+            continue
+
+        sessions = db.execute(
+            select(AuctionSession)
+            .join(AuctionListing, AuctionListing.id == AuctionSession.listing_id)
+            .where(AuctionListing.moderation_status == "approved")
+            .where(~AuctionSession.id.in_(select(AuctionRoomLot.auction_session_id)))
+            .where(~AuctionSession.id.in_(select(Bid.auction_session_id)))
+            .order_by(AuctionSession.starts_at)
+            .limit(4)
+        ).scalars().all()
+        if len(sessions) < 3:
+            break
+
+        rate_bps = 500
+        reference_value_minor = sum(session.starting_bid_minor for session in sessions)
+        room = AuctionRoom(
+            title=room_title,
+            description=(
+                "Bốn lô đồ sưu tầm được đấu lần lượt. Người tham gia cọc vào phòng, "
+                "cọc được hoàn sau khi phòng kết thúc; người thắng mỗi lô cọc sản phẩm "
+                "trước khi phòng mở lô tiếp theo."
+            ),
+            status="scheduled",
+            entry_deposit_minor=max(1, (reference_value_minor * rate_bps + 9999) // 10000),
+            entry_deposit_rate_bps=rate_bps,
+            lot_deposit_rate_bps=1000,
+            countdown_seconds=15,
+            callout_interval_seconds=5,
+            current_position=0,
+            starts_at=now - timedelta(minutes=1),
+        )
+        db.add(room)
+        db.flush()
+        for position, session in enumerate(sessions, start=1):
+            db.add(AuctionRoomLot(
+                room_id=room.id,
+                auction_session_id=session.id,
+                position=position,
+                status="queued",
+            ))
+            session.status = "scheduled"
+            session.starts_at = room.starts_at
+            session.ends_at = room.starts_at + timedelta(seconds=room.countdown_seconds)
+        count += 1
+    return count
 
 
 def main() -> None:

@@ -1251,6 +1251,12 @@ textarea:focus-visible {
 .shopping-campaign-caption span { font-size: 8px; letter-spacing: .1em; }
 .shopping-campaign-caption strong { font-family: var(--font-serif); font-size: 18px; font-weight: 500; }
 .shopping-campaign-side { display: grid; grid-template-rows: 1fr 1fr; gap: 10px; }
+.shopping-curated-band { margin-top: 30px; display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); min-height: 300px; overflow: hidden; background: #e7e5dc; border: 1px solid #e2dfd6; }
+.shopping-curated-image { position: relative; min-width: 0; min-height: 300px; overflow: hidden; background: #d3cfc4; }
+.shopping-curated-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.shopping-curated-band > div:last-child { min-width: 0; padding: 34px clamp(22px, 4vw, 58px); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+.shopping-curated-band h2 { margin: 10px 0 11px; font-family: var(--font-serif); font-size: 32px; font-weight: 500; line-height: 1.12; }
+.shopping-curated-band p { max-width: 430px; margin: 0 0 16px; color: #6d675c; font-size: 12px; line-height: 1.65; }
 .shopping-promo-tile { position: relative; min-height: 150px; padding: 15px; display: flex; flex-direction: column; align-items: flex-start; justify-content: end; overflow: hidden; color: #fff; text-decoration: none; background: #59604f; }
 .shopping-promo-tile::after { position: absolute; inset: 35% 0 0; content: ""; background: linear-gradient(transparent, rgba(17,19,15,.72)); }
 .shopping-promo-tile > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease; }
@@ -1540,6 +1546,10 @@ textarea:focus-visible {
   .shopping-campaign-copy .h2h-btn { min-height: 34px; padding-inline: 10px; font-size: 9px; }
   .shopping-campaign-visual { min-height: 220px; }
   .shopping-campaign-side { grid-template-columns: 1fr 1fr; grid-template-rows: 116px; }
+  .shopping-curated-band { grid-template-columns: 1fr; min-height: 0; }
+  .shopping-curated-image { min-height: 210px; }
+  .shopping-curated-band > div:last-child { padding: 24px 18px 26px; }
+  .shopping-curated-band h2 { font-size: 24px; }
   .shopping-promo-tile { min-height: 116px; padding: 10px; }
   .shopping-promo-tile strong { font-size: 13px; }
   .shopping-shortcuts { grid-template-columns: 1fr 1fr; }

@@ -1,8 +1,18 @@
 # Render production rollout — re-commerce + auction rooms
 
-Status: **prepared, not executed.** Production was last verified on 2026-12-05 and still returns `500` for the new endpoints because the Render PostgreSQL database has not applied the new migrations or seed.
+Status: **data rollout executed on 2026-12-05.** The Singapore Render PostgreSQL database was backed up to a JSON snapshot, upgraded from `0001_h2h_initial` to `c9a41e7d2b63` (head), and seeded. Verified counts: **202 active Blindbox products** (200 new + 2 legacy), **200 auction listings/sessions**, **5 sequential rooms with 20 lots**, **200 re-commerce products with 600 images**. The live API still returns `500` on every route, including `/health`, which is a Render runtime/deploy problem separate from the database and is being handled by the owner.
 
-## Why the live pages are empty
+## Data state after the 2026-12-05 rollout
+
+| Endpoint (local API against the Render DB) | Result |
+|---|---|
+| `GET /api/v1/blindboxes?limit=1` | `200` |
+| `GET /api/v1/shopping/categories` | `200`, 10 categories |
+| `GET /api/v1/shopping/products?limit=1` | `200`, `total=200` |
+| `GET /api/v1/auctions/rooms` | `200`, 5 rooms x 4 lots |
+| `GET /api/v1/auctions?limit=1` | `200` |
+
+## Original failure mode (for reference)
 
 | Endpoint | Live result | Cause |
 |---|---|---|

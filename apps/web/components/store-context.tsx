@@ -315,8 +315,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshAuctions = useCallback(async () => {
     setLoadingAuctions(true);
     try {
-      const auctionRes = await listAuctions({ limit: 50, offset: 0 });
-      setAuctions(auctionRes.items || []);
+      const allItems: AuctionSummary[] = [];
+      for (let offset = 0; offset < 200; offset += 100) {
+        const auctionRes = await listAuctions({ limit: 100, offset });
+        const page = auctionRes.items || [];
+        allItems.push(...page);
+        if (page.length < 100) break;
+      }
+      setAuctions(allItems);
     } catch (reason) {
       setCatalogError((prev) =>
         prev ||

@@ -45,9 +45,9 @@ def test_seed_demo_is_idempotent(db):
     db.commit()
 
     assert first_blindbox_changes >= 200
-    assert first_auction_changes >= 20
-    assert first_shopping_changes == 122
-    assert first_room_changes == 1
+    assert first_auction_changes >= 200
+    assert first_shopping_changes >= 200
+    assert first_room_changes == 5
 
     second_blindbox_changes = seed_blindboxes(db)
     second_auction_changes = seed_auctions(db)
@@ -68,13 +68,13 @@ def test_seed_demo_is_idempotent(db):
     products = db.execute(select(BlindboxProduct).where(BlindboxProduct.status == "active")).scalars().all()
     skus = db.execute(select(BlindboxSku)).scalars().all()
     inventories = db.execute(select(ShopInventory)).scalars().all()
-    assert len(products) == 100
-    assert len(skus) == 100
-    assert len(inventories) == 100
+    assert len(products) == 200
+    assert len(skus) == 200
+    assert len(inventories) == 200
 
     for category in active_categories:
         per_category = [p for p in products if p.category_id == category.id]
-        assert len(per_category) == 10
+        assert len(per_category) == 20
 
     for sku in skus:
         assert sku.sku_code.startswith("H2H-REL-")
@@ -86,16 +86,16 @@ def test_seed_demo_is_idempotent(db):
 
     assert any("Giày Sneaker" in product.title for product in products)
 
-    assert len(db.execute(select(AuctionListing)).scalars().all()) == 10
-    assert len(db.execute(select(AuctionSession)).scalars().all()) == 10
+    assert len(db.execute(select(AuctionListing)).scalars().all()) == 200
+    assert len(db.execute(select(AuctionSession)).scalars().all()) == 200
 
     rooms = db.execute(select(AuctionRoom)).scalars().all()
-    assert len(rooms) == 1
-    assert rooms[0].status == "scheduled"
-    assert rooms[0].countdown_seconds == 15
-    assert rooms[0].callout_interval_seconds == 5
-    assert rooms[0].entry_deposit_rate_bps == 500
-    assert len(db.execute(select(AuctionRoomLot)).scalars().all()) == 4
+    assert len(rooms) == 5
+    assert all(room.status == "scheduled" for room in rooms)
+    assert all(room.countdown_seconds == 15 for room in rooms)
+    assert all(room.callout_interval_seconds == 5 for room in rooms)
+    assert all(room.entry_deposit_rate_bps == 500 for room in rooms)
+    assert len(db.execute(select(AuctionRoomLot)).scalars().all()) == 20
 
 
 def test_seed_creates_active_seller_profile(db):
@@ -147,7 +147,7 @@ def test_seed_demo_preserves_legacy_fk_and_archives_old_items(db):
     assert legacy_product.status == "archived"
 
     active_products = db.execute(select(BlindboxProduct).where(BlindboxProduct.status == "active")).scalars().all()
-    assert len(active_products) == 100
+    assert len(active_products) == 200
     assert seed_blindboxes(db) == 0
 
 def test_seed_shopping_products(db):
@@ -163,22 +163,22 @@ def test_seed_shopping_products(db):
     assert len(active_categories) == 10
 
     products = db.execute(select(BlindboxProduct).where(BlindboxProduct.status == "active")).scalars().all()
-    assert len(products) == 100
+    assert len(products) == 200
 
     for product in products:
         disclosure = product.randomness_disclosure or {}
         for key in ("condition_grade", "sanitization", "upcycled_ratio", "card_set"):
             assert key in disclosure and disclosure[key]
 
-    # Assert 30 products across the shopping categories with three gallery images each.
+    # Assert 200 products across the shopping categories with three gallery images each.
     recommerce_products = db.execute(select(RecommerceProduct)).scalars().all()
     recommerce_images = db.execute(select(RecommerceProductImage)).scalars().all()
-    assert len(recommerce_products) == 30
-    assert len(recommerce_images) == 90
+    assert len(recommerce_products) == 200
+    assert len(recommerce_images) == 600
     assert len({product.seller_profile_id for product in recommerce_products}) == 3
     products_by_category = {}
     for product in recommerce_products:
         products_by_category[product.category_id] = products_by_category.get(product.category_id, 0) + 1
         gallery = db.execute(select(RecommerceProductImage).where(RecommerceProductImage.product_id == product.id)).scalars().all()
         assert len(gallery) == 3
-    assert set(products_by_category.values()) == {3}
+    assert set(products_by_category.values()) == {20}
