@@ -318,8 +318,7 @@ export function SiteFooter() {
             </span>
           </Link>
           <p className="h2h-footer-copy">
-            Sàn giao dịch tuyển chọn cho văn hóa sưu tầm đương đại: Blindbox
-            nguyên seal B2C, vật phẩm di sản và đấu giá C2C minh bạch.
+            Hype2Hand — một thương hiệu dành cho văn hóa sưu tầm đương đại, được xây dựng trên sự rõ ràng và trân trọng.
           </p>
         </div>
 
