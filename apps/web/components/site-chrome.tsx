@@ -318,15 +318,15 @@ export function SiteFooter() {
             </span>
           </Link>
           <p className="h2h-footer-copy">
-            Hype2Hand — một thương hiệu dành cho văn hóa sưu tầm đương đại, được xây dựng trên sự rõ ràng và trân trọng.
+            Hype2Hand — sàn Blindbox đồ cũ tuyển chọn &amp; tái chế B2C cùng Đấu giá đồ cũ C2C có kiểm định, khử khuẩn UV-C và minh bạch tình trạng.
           </p>
         </div>
 
         <div className="h2h-footer-col">
           <p className="h2h-footer-heading">Khám phá</p>
           <Link href="/">Trang chủ Editorial</Link>
-          <Link href="/blindbox">Sàn Blindbox B2C</Link>
-          <Link href="/auctions">Sàn Đấu giá C2C</Link>
+          <Link href="/blindbox">Sàn Blindbox Đồ Cũ &amp; Tái Chế B2C</Link>
+          <Link href="/auctions">Sàn Đấu giá Đồ Cũ C2C</Link>
           <Link href="/journal">Hype2Hand Journal</Link>
           <Link href="/dashboard">Tài khoản & Dashboard</Link>
         </div>
@@ -346,8 +346,8 @@ export function SiteFooter() {
       </div>
 
       <div className="h2h-footer-bottom">
-        <span>HYPE2HAND © 2026 · DISCOVER. COLLECT. PRESERVE.</span>
-        <span>THANH TOÁN ĐANG ĐƯỢC CẤU HÌNH</span>
+        <span>HYPE2HAND © 2026 · RE-LOVED. CURATED. PRESERVED.</span>
+        <span>BLINDBOX B2C (VIETQR / COD) · ĐẤU GIÁ ĐỒ CŨ C2C KÝ QUỸ</span>
       </div>
     </footer>
   );

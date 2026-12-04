@@ -82,6 +82,8 @@ export interface BlindboxProduct {
   slug: string;
   description: string;
   series_name: string | null;
+  category_slug?: string | null;
+  category_name?: string | null;
   seal_condition: string;
   randomness_type: string;
   duplicates_possible: boolean;
@@ -128,6 +130,7 @@ export interface CheckoutResponse {
   currency_code: string;
   payment_attempt_id: string;
   reservation_count: number;
+  paymentMethod?: "cod" | "bank_transfer";
 }
 
 export type PaymentSimulationResult = "success" | "failed" | "pending";
@@ -395,8 +398,52 @@ export interface LocalCartItem {
   skuId: string;
   title: string;
   slug?: string;
+  categorySlug?: string | null;
+  categoryName?: string | null;
   skuCode: string;
   variantLabel?: string | null;
   priceMinor: number;
   quantity: number;
+}
+
+export interface CollectorCatalogItem {
+  card_number: number;
+  title: string;
+  wish_message?: string | null;
+  rarity: string;
+  serial_prefix: string;
+  artwork_key: string | null;
+  external_card_id: string | null;
+  card_type: string | null;
+  frame_type: string | null;
+  market_rarity: string | null;
+  set_code: string | null;
+  source_url: string | null;
+}
+
+export interface CollectorCatalogResponse {
+  items: CollectorCatalogItem[];
+  count: number;
+}
+
+export interface CollectorCardItem {
+  id: string;
+  card_number: number;
+  title: string;
+  wish_message?: string | null;
+  rarity: string;
+  serial_prefix: string;
+  artwork_key: string | null;
+  external_card_id: string | null;
+  card_type: string | null;
+  frame_type: string | null;
+  market_rarity: string | null;
+  set_code: string | null;
+  source_url: string | null;
+  acquired_at: string;
+}
+
+export interface CollectorCardCollectionResponse {
+  items: CollectorCardItem[];
+  count: number;
 }

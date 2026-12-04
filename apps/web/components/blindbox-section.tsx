@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AnimatedDrawer,
@@ -17,7 +18,7 @@ import {
   LuxuryButtonMotion,
 } from "@/components/motion-primitives";
 import { useStore } from "@/components/store-context";
-import { formatVnd } from "@/lib/api";
+import { formatVnd, listCollectorCatalog } from "@/lib/api";
 import { resolveBlindboxMedia, SITE_MEDIA } from "@/lib/catalog-media";
 import { MOTION_EASE, MOTION_TRANSITION, REDUCED_TRANSITION } from "@/lib/motion";
 import type {
@@ -25,6 +26,8 @@ import type {
   BlindboxSku,
   BuyerOrderItem,
   CategoryItem,
+  CollectorCardItem,
+  CollectorCatalogItem,
 } from "@/lib/types";
 
 /* -------------------------------------------------------------------------- */
@@ -272,8 +275,11 @@ const SORT_OPTIONS: ReadonlyArray<{ value: SortOption; label: string }> = [
 
 function formatSealCondition(value: string): string {
   const normalized = value.toLowerCase();
+  if (normalized.includes("verified") || normalized.includes("re_loved")) {
+    return `Nguyên seal kiểm định Hype2Hand (${value})`;
+  }
   if (normalized.includes("factory") || normalized.includes("seal")) {
-    return `Original Seal (${value})`;
+    return `Nguyên seal kiểm định (${value})`;
   }
   if (normalized.includes("open")) {
     return `Đã mở kiểm tra (${value})`;
@@ -309,19 +315,108 @@ function formatPaymentStatusLabel(status: string): string {
   }
 }
 
+const INSPECTION_HIGHLIGHT_KEYS = [
+  "condition_grade",
+  "sanitization",
+  "upcycled_ratio",
+  "card_set",
+] as const;
+
+const DISCLOSURE_KEY_LABELS: Record<string, string> = {
+  condition_grade: "Phân hạng độ mới",
+  sanitization: "Vệ sinh & khử khuẩn",
+  upcycled_ratio: "Tỷ lệ đồ cũ / tái chế",
+  card_set: "Bộ thẻ đính kèm",
+  rule: "Quy tắc phân bổ",
+  allocation: "Cơ chế cấp phát",
+  duplicates_possible: "Khả năng trùng lặp",
+};
+
+function formatDisclosureValue(val: unknown): string {
+  if (typeof val === "boolean") {
+    return val ? "Có" : "Không";
+  }
+  if (typeof val === "string" || typeof val === "number") {
+    return String(val);
+  }
+  return JSON.stringify(val);
+}
+
+function extractInspectionHighlights(
+  disclosure: Record<string, unknown> | null
+): Array<{ key: string; label: string; value: string }> {
+  if (!disclosure) return [];
+  const highlights: Array<{ key: string; label: string; value: string }> = [];
+  for (const key of INSPECTION_HIGHLIGHT_KEYS) {
+    const val = disclosure[key];
+    if (val !== undefined && val !== null && String(val).trim() !== "") {
+      highlights.push({
+        key,
+        label: DISCLOSURE_KEY_LABELS[key] ?? key,
+        value: formatDisclosureValue(val),
+      });
+    }
+  }
+  return highlights;
+}
+
 function formatDisclosureEntries(
   disclosure: Record<string, unknown> | null
 ): Array<{ label: string; value: string }> {
   if (!disclosure) return [];
-  return Object.entries(disclosure).map(([key, val]) => ({
-    label: key.replace(/_/g, " "),
-    value:
-      typeof val === "string" ||
-      typeof val === "number" ||
-      typeof val === "boolean"
-        ? String(val)
-        : JSON.stringify(val),
-  }));
+  const highlightSet = new Set<string>(INSPECTION_HIGHLIGHT_KEYS);
+  return Object.entries(disclosure)
+    .filter(([key]) => !highlightSet.has(key))
+    .map(([key, val]) => ({
+      label: DISCLOSURE_KEY_LABELS[key] ?? key.replace(/_/g, " "),
+      value: formatDisclosureValue(val),
+    }));
+}
+
+function getRarityDisplayMeta(rarity: string): {
+  label: string;
+  bg: string;
+  color: string;
+  border: string;
+} {
+  switch (rarity.toLowerCase()) {
+    case "secret":
+      return {
+        label: "SECRET",
+        bg: "#17191f",
+        color: "#d3e2df",
+        border: "rgba(211, 226, 223, 0.55)",
+      };
+    case "ultra":
+    case "ultra_legendary":
+      return {
+        label: "ULTRA LEGENDARY",
+        bg: "#34283d",
+        color: "#dab57e",
+        border: "rgba(218, 181, 126, 0.55)",
+      };
+    case "legendary":
+      return {
+        label: "LEGENDARY",
+        bg: "#f1e8cc",
+        color: "#7a5820",
+        border: "rgba(162, 122, 53, 0.5)",
+      };
+    case "rare":
+      return {
+        label: "RARE",
+        bg: "#edf4f5",
+        color: "#274457",
+        border: "rgba(76, 120, 151, 0.45)",
+      };
+    default:
+      return {
+        label: rarity.toUpperCase() || "NORMAL",
+        bg: "#f3f0e5",
+        color: "#31453b",
+        border: "rgba(85, 117, 97, 0.45)",
+      };
+  }
 }
 
 function matchesPriceRange(priceMinor: number, range: PriceRangeFilter): boolean {
@@ -342,8 +437,16 @@ function productMatchesCategory(
   product: BlindboxProduct,
   category: CategoryItem
 ): boolean {
-  const catSlug = category.slug.toLowerCase();
-  const catName = category.name.toLowerCase();
+  const catSlug = category.slug.trim().toLowerCase();
+  const prodCatSlug = product.category_slug?.trim().toLowerCase();
+  if (prodCatSlug) {
+    return prodCatSlug === catSlug;
+  }
+  const catName = category.name.trim().toLowerCase();
+  const prodCatName = product.category_name?.trim().toLowerCase();
+  if (prodCatName && prodCatName === catName) {
+    return true;
+  }
   if (catSlug === "blindbox" || catName === "blindbox") {
     return true;
   }
@@ -476,17 +579,20 @@ export interface BlindboxRevealModalProps {
 function RevealStageExperience({
   revealOrder,
   previewProduct,
+  collectorCards,
   onSaveAndClose,
   onCloseOnly,
 }: {
   revealOrder: BuyerOrderItem | null;
   previewProduct: BlindboxProduct | null;
+  collectorCards: CollectorCardItem[];
   onSaveAndClose: (orderId?: string) => void;
   onCloseOnly: () => void;
 }) {
   const prefersReduced = useReducedMotion();
   const [stage, setStage] = useState<RevealStage>("ready");
   const [savingCollect, setSavingCollect] = useState(false);
+  const [showDieline, setShowDieline] = useState(false);
   const timersRef = useRef<number[]>([]);
 
   const isRealOrder = Boolean(revealOrder);
@@ -499,9 +605,11 @@ function RevealStageExperience({
         title: previewProduct.title,
         seriesName: previewProduct.series_name,
         description: previewProduct.description,
+        categorySlug: previewProduct.category_slug,
+        categoryName: previewProduct.category_name,
       }).primary;
     }
-    return SITE_MEDIA.collections.blindbox;
+    return SITE_MEDIA.packaging.box3d;
   }, [previewProduct]);
 
   function clearScheduledTimers() {
@@ -559,20 +667,20 @@ function RevealStageExperience({
         <div>
           <span className="h2h-eyebrow">
             {isRealOrder
-              ? "STUDIO UNBOXING · ĐƠN HÀNG ĐÃ XÁC NHẬN"
-              : "PLAYFUL PREMIUM · CHẾ ĐỘ XEM TRƯỚC"}
+              ? "HYPE2HAND RE-LOVED BLIND BOX · ĐƠN HÀNG ĐÃ THANH TOÁN"
+              : "HYPE2HAND RE-LOVED BLIND BOX · CHẾ ĐỘ XEM TRƯỚC"}
           </span>
           <h2 className="h2h-modal-title">
             {isRealOrder && revealOrder
               ? `Mở hộp Đơn ${revealOrder.order_number}`
               : previewProduct
                 ? `Xem trước: ${previewProduct.title}`
-                : "Trải nghiệm Mở hộp Blindbox"}
+                : "Trải nghiệm Mở hộp Blindbox Đồ Cũ"}
           </h2>
           <p className="h2h-modal-subtitle">
             {isRealOrder
-              ? "Hiệu ứng 6 giai đoạn gắn với đơn hàng đã thanh toán; biến thể được phân bổ thực tế chưa hiển thị trong MVP."
-              : "Bản xem trước hiệu ứng — chưa tạo đơn và không xác định vật phẩm nhận được."}
+              ? "Hộp đồ cũ tuyển chọn & tái chế đã khử khuẩn UV-C và đóng gói nguyên seal; thẻ sưu tầm Lucky 64 được hệ thống cấp sau khi thanh toán."
+              : "Bản xem trước bao bì HYPE2HAND RE-LOVED BLIND BOX — chưa tạo đơn hàng."}
           </p>
         </div>
         <button
@@ -931,8 +1039,8 @@ function RevealStageExperience({
                 }}
               >
                 <Image
-                  src={SITE_MEDIA.blindboxSeries.unboxGlow.src}
-                  alt={SITE_MEDIA.blindboxSeries.unboxGlow.alt}
+                  src={SITE_MEDIA.packaging.box3d.src}
+                  alt={SITE_MEDIA.packaging.box3d.alt}
                   fill
                   sizes="220px"
                   quality={85}
@@ -943,7 +1051,7 @@ function RevealStageExperience({
                 className="h2h-eyebrow"
                 style={{ color: "var(--color-champagne)" }}
               >
-                Ánh sáng mở nắp · Hiệu ứng mở hộp minh họa
+                HYPE2HAND RE-LOVED BLIND BOX · Đang mở seal kiểm định
               </span>
             </motion.div>
           )}
@@ -992,14 +1100,18 @@ function RevealStageExperience({
               >
                 <Image
                   src={
-                    isRealOrder
-                      ? SITE_MEDIA.blindboxSeries.unboxGlow.src
-                      : visualMedia.src
+                    showDieline
+                      ? SITE_MEDIA.packaging.dieline.src
+                      : isRealOrder
+                        ? SITE_MEDIA.packaging.box3d.src
+                        : visualMedia.src
                   }
                   alt={
-                    isRealOrder
-                      ? SITE_MEDIA.blindboxSeries.unboxGlow.alt
-                      : visualMedia.alt
+                    showDieline
+                      ? SITE_MEDIA.packaging.dieline.alt
+                      : isRealOrder
+                        ? SITE_MEDIA.packaging.box3d.alt
+                        : visualMedia.alt
                   }
                   fill
                   sizes="(max-width: 768px) 100vw, 240px"
@@ -1011,7 +1123,7 @@ function RevealStageExperience({
               {isRealOrder && revealOrder ? (
                 <div style={{ display: "grid", gap: "10px" }}>
                   <span className="h2h-badge h2h-badge-limited">
-                    Đơn hàng đã thanh toán
+                    Đơn hàng đã thanh toán · Re-Loved Nguyên Seal
                   </span>
                   <h3
                     className="h2h-serif"
@@ -1069,6 +1181,83 @@ function RevealStageExperience({
                       <strong>{formatVnd(revealOrder.total_minor)}</strong>
                     </div>
                   </div>
+
+                  {collectorCards.length > 0 && (
+                    <div
+                      style={{
+                        display: "grid",
+                        gap: "6px",
+                        padding: "10px 12px",
+                        borderRadius: "var(--radius-sm)",
+                        background: "rgba(182, 152, 115, 0.14)",
+                        border: "1px solid rgba(182, 152, 115, 0.45)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          letterSpacing: "0.08em",
+                          textTransform: "uppercase",
+                          color: "var(--color-deep-brown)",
+                        }}
+                      >
+                        Thẻ sưu tầm đã nhận ({collectorCards.length})
+                      </div>
+                      <div style={{ display: "grid", gap: "6px", maxHeight: "132px", overflowY: "auto" }}>
+                        {collectorCards.slice(0, 4).map((card) => {
+                          const rarityMeta = getRarityDisplayMeta(card.rarity);
+                          return (
+                            <div
+                              key={card.id}
+                              style={{
+                                padding: "7px 9px",
+                                borderRadius: "var(--radius-sm)",
+                                background: "var(--color-ivory)",
+                                border: "1px solid var(--color-sand)",
+                                fontSize: "12px",
+                                display: "grid",
+                                gap: "2px",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "6px",
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <strong>
+                                  #{String(card.card_number).padStart(2, "0")} · {card.title}
+                                </strong>
+                                <span
+                                  style={{
+                                    fontSize: "10px",
+                                    fontWeight: 700,
+                                    padding: "2px 6px",
+                                    borderRadius: "999px",
+                                    background: rarityMeta.bg,
+                                    color: rarityMeta.color,
+                                    border: `1px solid ${rarityMeta.border}`,
+                                  }}
+                                >
+                                  {rarityMeta.label} · {card.serial_prefix}
+                                </span>
+                              </div>
+                              {card.wish_message && (
+                                <div style={{ fontSize: "11.5px", color: "var(--color-taupe)", fontStyle: "italic" }}>
+                                  “{card.wish_message}”
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <p
                     style={{
                       margin: 0,
@@ -1077,22 +1266,21 @@ function RevealStageExperience({
                       lineHeight: 1.5,
                     }}
                   >
-                    Trải nghiệm này gắn với đơn hàng{" "}
-                    <strong>{revealOrder.order_number}</strong>. MVP hiện chưa
-                    phân bổ hoặc lưu biến thể sản phẩm cụ thể; hình ảnh đang hiển
-                    thị chỉ minh họa hiệu ứng mở hộp.
+                    Đơn hàng <strong>{revealOrder.order_number}</strong> được
+                    đóng gói trong hộp <strong>HYPE2HAND RE-LOVED BLIND BOX</strong>{" "}
+                    đã vệ sinh khử khuẩn và niêm phong nguyên seal.
                   </p>
                 </div>
               ) : (
                 <div style={{ display: "grid", gap: "10px" }}>
                   <span className="h2h-badge h2h-badge-limited">
-                    Preview Mode
+                    Preview Bao Bì &amp; Mở Hộp
                   </span>
                   <h3
                     className="h2h-serif"
                     style={{ margin: 0, fontSize: "22px", lineHeight: 1.2 }}
                   >
-                    {previewProduct?.title || "Mystery Box Series"}
+                    {previewProduct?.title || "HYPE2HAND RE-LOVED BLIND BOX"}
                   </h3>
                   {previewProduct && (
                     <div
@@ -1106,7 +1294,7 @@ function RevealStageExperience({
                       <div>
                         Series:{" "}
                         <strong>
-                          {previewProduct.series_name || "Hype2Hand Studio"}
+                          {previewProduct.series_name || "Hype2Hand ReLoved"}
                         </strong>
                       </div>
                       <div>
@@ -1131,8 +1319,8 @@ function RevealStageExperience({
                       lineHeight: 1.5,
                     }}
                   >
-                    Bản xem trước hiệu ứng — Kết quả thật gắn với đơn hàng đã
-                    thanh toán.
+                    Bản xem trước bao bì 3D &amp; khuôn Dieline — đặt mua và thanh
+                    toán đơn để nhận thẻ sưu tầm Lucky 64 từ server.
                   </p>
                 </div>
               )}
@@ -1141,33 +1329,58 @@ function RevealStageExperience({
         </AnimatePresence>
       </div>
 
-      {/* Modal Footer (Stage 6 confirmation action) */}
-      <div className="h2h-modal-footer">
-        {stage === "revealed" || stage === "collected" ? (
-          <LuxuryButtonMotion disabled={savingCollect}>
-            <button
-              type="button"
-              className="h2h-btn h2h-btn-obsidian"
-              disabled={savingCollect}
-              onClick={handleConfirmCollect}
-            >
-              {savingCollect
-                ? "Đang lưu lịch sử trải nghiệm..."
-                : "Lưu lịch sử trải nghiệm & Đóng"}
-            </button>
-          </LuxuryButtonMotion>
-        ) : (
+      {/* Modal Footer (Stage 6 confirmation action & Dieline toggle) */}
+      <div
+        className="h2h-modal-footer"
+        style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}
+      >
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
           <button
             type="button"
             className="h2h-btn h2h-btn-outline"
-            onClick={() => {
-              clearScheduledTimers();
-              onCloseOnly();
-            }}
+            onClick={() => setShowDieline((prev) => !prev)}
           >
-            Đóng
+            {showDieline
+              ? "Xem hộp 3D Re-Loved"
+              : "Thiết kế Dieline bao bì"}
           </button>
-        )}
+          <a
+            href={SITE_MEDIA.packaging.dieline.src}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h2h-text-action"
+          >
+            Mở ảnh Dieline (/images/packaging-dieline.jpg) ↗
+          </a>
+        </div>
+
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+          {stage === "revealed" || stage === "collected" ? (
+            <LuxuryButtonMotion disabled={savingCollect}>
+              <button
+                type="button"
+                className="h2h-btn h2h-btn-obsidian"
+                disabled={savingCollect}
+                onClick={handleConfirmCollect}
+              >
+                {savingCollect
+                  ? "Đang lưu lịch sử trải nghiệm..."
+                  : "Lưu lịch sử trải nghiệm & Đóng"}
+              </button>
+            </LuxuryButtonMotion>
+          ) : (
+            <button
+              type="button"
+              className="h2h-btn h2h-btn-outline"
+              onClick={() => {
+                clearScheduledTimers();
+                onCloseOnly();
+              }}
+            >
+              Đóng
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1177,7 +1390,7 @@ export function BlindboxRevealModal({
   previewProduct: previewProductProp,
   onClosePreview,
 }: BlindboxRevealModalProps = {}) {
-  const { revealOrder, setRevealOrder, notify } = useStore();
+  const { revealOrder, setRevealOrder, collectorCards, notify } = useStore();
   const sharedPreview = useSyncExternalStore(
     subscribePreview,
     getPreviewSnapshot,
@@ -1219,13 +1432,14 @@ export function BlindboxRevealModal({
       open={isOpen}
       onClose={handleCloseOnly}
       className="h2h-modal-card h2h-modal-card-wide"
-      ariaLabel="Studio Mở hộp Blindbox Playful Premium"
+      ariaLabel="Studio Mở hộp Blindbox Đồ Cũ Hype2Hand"
     >
       {modalKey && (
         <RevealStageExperience
           key={modalKey}
           revealOrder={revealOrder}
           previewProduct={activePreview}
+          collectorCards={collectorCards}
           onSaveAndClose={handleSaveAndClose}
           onCloseOnly={handleCloseOnly}
         />
@@ -1269,8 +1483,15 @@ function BlindboxQuickViewModal({
       title: product.title,
       seriesName: product.series_name,
       description: product.description,
+      categorySlug: product.category_slug,
+      categoryName: product.category_name,
     });
   }, [product]);
+
+  const inspectionHighlights = useMemo(
+    () => (product ? extractInspectionHighlights(product.randomness_disclosure) : []),
+    [product]
+  );
 
   const disclosureEntries = useMemo(
     () => (product ? formatDisclosureEntries(product.randomness_disclosure) : []),
@@ -1291,7 +1512,7 @@ function BlindboxQuickViewModal({
   const activePhoto =
     media && media.gallery.length > 0
       ? media.gallery[galleryIndex % media.gallery.length]
-      : media?.primary ?? SITE_MEDIA.collections.blindbox;
+      : media?.primary ?? SITE_MEDIA.packaging.box3d;
 
   async function handleQuickAdd() {
     if (!product || !activeSku || isOutOfStock || actionMode) return;
@@ -1429,7 +1650,9 @@ function BlindboxQuickViewModal({
                   >
                     H2H Mall
                   </span>
-                  <span className="h2h-badge h2h-badge-limited">Limited</span>
+                  <span className="h2h-badge h2h-badge-limited">
+                    {product.category_name || "Re-Loved"}
+                  </span>
                   <span
                     className={
                       isOutOfStock
@@ -1437,7 +1660,7 @@ function BlindboxQuickViewModal({
                         : "h2h-badge h2h-badge-live"
                     }
                   >
-                    {isOutOfStock ? "Hết hàng" : "Original Seal"}
+                    {isOutOfStock ? "Hết hàng" : "Re-Loved Nguyên Seal"}
                   </span>
                 </div>
 
@@ -1587,8 +1810,56 @@ function BlindboxQuickViewModal({
                     color: "var(--color-deep-brown)",
                   }}
                 >
-                  Bảng thông số Công khai Tính ngẫu nhiên & Niêm phong
+                  Hồ sơ Kiểm định Đồ Cũ &amp; Công khai Ngẫu nhiên
                 </div>
+                {inspectionHighlights.length > 0 && (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(min(100%, 190px), 1fr))",
+                      gap: "8px",
+                      padding: "10px 12px",
+                      borderBottom: "1px solid rgba(215, 200, 180, 0.65)",
+                      background: "rgba(250, 247, 242, 0.72)",
+                    }}
+                  >
+                    {inspectionHighlights.map((item) => (
+                      <div
+                        key={item.key}
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: "var(--radius-sm)",
+                          background: "var(--color-ivory)",
+                          border: "1px solid rgba(215, 200, 180, 0.85)",
+                          display: "grid",
+                          gap: "3px",
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: "10px",
+                            fontWeight: 700,
+                            letterSpacing: "0.06em",
+                            textTransform: "uppercase",
+                            color: "var(--color-taupe)",
+                          }}
+                        >
+                          {item.label}
+                        </span>
+                        <strong
+                          style={{
+                            fontSize: "12.5px",
+                            color: "var(--color-obsidian)",
+                            lineHeight: 1.35,
+                          }}
+                        >
+                          {item.value}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <table
                   style={{
                     width: "100%",
@@ -1760,7 +2031,7 @@ function BlindboxQuickViewModal({
                 }}
               >
                 <span style={{ fontSize: "12px", color: "var(--color-taupe)" }}>
-                  Giữ tồn kho 30 phút khi tạo đơn · Thanh toán chưa kích hoạt.
+                  Giữ tồn kho 30 phút khi tạo đơn · Thanh toán VietQR hoặc COD · Tặng thẻ Lucky 64.
                 </span>
                 <button
                   type="button"
@@ -2020,6 +2291,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
     loadingCatalog,
     user,
     buyerOrders,
+    collectorCards,
     cartCount,
     searchQuery,
     setSearchQuery,
@@ -2039,6 +2311,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("popular");
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [dielineModalOpen, setDielineModalOpen] = useState(false);
 
   const [pendingAction, setPendingAction] = useState<{
     skuId: string;
@@ -2064,8 +2337,10 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
         title: featuredProduct.title,
         seriesName: featuredProduct.series_name,
         description: featuredProduct.description,
+        categorySlug: featuredProduct.category_slug,
+        categoryName: featuredProduct.category_name,
       }).primary
-    : SITE_MEDIA.collections.blindbox;
+    : SITE_MEDIA.packaging.box3d;
 
   // Flatten real blindbox products + SKUs into high-density commercial cards
   const catalogEntries = useMemo<BlindboxCatalogEntry[]>(() => {
@@ -2350,7 +2625,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                     H2H Mall
                   </span>
                   <span className="h2h-eyebrow">
-                    BLINDBOX B2C · PLAYFUL PREMIUM
+                    BLINDBOX ĐỒ CŨ &amp; TÁI CHẾ · HYPE2HAND RE-LOVED
                   </span>
                 </div>
 
@@ -2364,20 +2639,21 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                     letterSpacing: "-0.02em",
                   }}
                 >
-                  Sàn Blindbox Nguyên Seal
+                  Sàn Blindbox Đồ Cũ Tuyển Chọn &amp; Tái Chế
                 </h1>
 
                 <p
                   style={{
                     margin: 0,
                     color: "var(--color-deep-brown)",
-                    maxWidth: "540px",
+                    maxWidth: "560px",
                     fontSize: "15px",
                   }}
                 >
-                  Chọn Blindbox từ catalog H2H Mall, xem mã SKU, tồn kho và
-                  thông tin ngẫu nhiên trước khi đặt hàng. Thanh toán hiện chưa
-                  được kích hoạt.
+                  Thu mua đồ cũ tuyển chọn qua 10 danh mục, vệ sinh khử khuẩn UV-C
+                  99.9%, phân hạng độ mới minh bạch và đóng gói lại nguyên seal trong
+                  hộp <strong>HYPE2HAND RE-LOVED BLIND BOX</strong>. Thanh toán VietQR
+                  hoặc COD — nhận ngay thẻ sưu tầm Lucky 64 sau khi hoàn tất đơn.
                 </p>
 
                 <div
@@ -2535,20 +2811,20 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
             <div className="h2h-bb-trust-strip" style={{ position: "relative", zIndex: 1 }}>
               {[
                 {
-                  title: "H2H Mall",
-                  desc: "Gian hàng B2C trực tiếp từ Hype2Hand",
+                  title: "Thu mua & Tuyển chọn",
+                  desc: "Đồ cũ & vật phẩm tái chế từ 10 danh mục",
                 },
                 {
-                  title: "Thông tin sản phẩm",
-                  desc: "Series và mã SKU hiển thị rõ ràng",
+                  title: "Khử khuẩn UV-C 99.9%",
+                  desc: "Làm sạch chuyên sâu, phân hạng độ mới 85%–98%",
                 },
                 {
-                  title: "Nguyên Seal",
-                  desc: "Tem niêm phong chuẩn nhà sản xuất",
+                  title: "Bao bì Nguyên Seal",
+                  desc: "Đóng gói hộp HYPE2HAND RE-LOVED BLIND BOX",
                 },
                 {
-                  title: "Công khai Tỷ lệ",
-                  desc: "Minh bạch cơ chế ngẫu nhiên & trùng lặp",
+                  title: "Thẻ Lucky 64 Minh bạch",
+                  desc: "Giữ tồn kho 30 phút · Cấp thẻ server-side",
                 },
               ].map((badge) => (
                 <div className="h2h-bb-trust-item" key={badge.title}>
@@ -2796,7 +3072,17 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                       title: product.title,
                       seriesName: product.series_name,
                       description: product.description,
+                      categorySlug: product.category_slug,
+                      categoryName: product.category_name,
                     });
+                    const conditionGrade =
+                      typeof product.randomness_disclosure?.condition_grade === "string"
+                        ? product.randomness_disclosure.condition_grade
+                        : null;
+                    const upcycledRatio =
+                      typeof product.randomness_disclosure?.upcycled_ratio === "string"
+                        ? product.randomness_disclosure.upcycled_ratio
+                        : null;
                     const wishlistKey = sku
                       ? `blindbox:${sku.id}`
                       : `blindbox:${product.id}`;
@@ -2888,7 +3174,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                                     background: "rgba(250, 247, 242, 0.92)",
                                   }}
                                 >
-                                  Limited
+                                  {product.category_name || "Re-Loved"}
                                 </span>
                                 <span
                                   className={
@@ -2898,7 +3184,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                                   }
                                   style={{ fontSize: "10px", padding: "3px 8px" }}
                                 >
-                                  {isOutOfStock ? "Hết hàng" : "Original Seal"}
+                                  {isOutOfStock ? "Hết hàng" : "Nguyên Seal"}
                                 </span>
                               </div>
 
@@ -3036,25 +3322,35 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                                   color: "var(--color-deep-brown)",
                                 }}
                               >
+                                {conditionGrade ? (
+                                  <div>
+                                    Độ mới:{" "}
+                                    <strong>{conditionGrade}</strong>
+                                  </div>
+                                ) : (
+                                  <div>
+                                    Seal:{" "}
+                                    <strong>
+                                      {formatSealCondition(product.seal_condition)}
+                                    </strong>
+                                  </div>
+                                )}
+                                {upcycledRatio ? (
+                                  <div>
+                                    Tái chế:{" "}
+                                    <strong>{upcycledRatio}</strong>
+                                  </div>
+                                ) : (
+                                  <div>
+                                    Cơ chế:{" "}
+                                    <strong>
+                                      {formatRandomnessType(product.randomness_type)}
+                                    </strong>
+                                  </div>
+                                )}
                                 <div>
-                                  Seal:{" "}
-                                  <strong>
-                                    {formatSealCondition(product.seal_condition)}
-                                  </strong>
-                                </div>
-                                <div>
-                                  Cơ chế:{" "}
-                                  <strong>
-                                    {formatRandomnessType(product.randomness_type)}
-                                  </strong>
-                                </div>
-                                <div>
-                                  Trùng lặp:{" "}
-                                  <strong>
-                                    {product.duplicates_possible
-                                      ? "Có thể trùng khi mua lẻ"
-                                      : "Không trùng lặp"}
-                                  </strong>
+                                  Bao bì:{" "}
+                                  <strong>HYPE2HAND RE-LOVED BLIND BOX</strong>
                                 </div>
                               </div>
 
@@ -3244,26 +3540,55 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                 gap: "var(--space-32)",
               }}
             >
-              {/* Glow Box Visual (NO priority) */}
-              <div
-                style={{
-                  position: "relative",
-                  width: "100%",
-                  aspectRatio: "16 / 10",
-                  borderRadius: "var(--radius-md)",
-                  overflow: "hidden",
-                  border: "1px solid rgba(182, 152, 115, 0.45)",
-                  boxShadow: "0 18px 40px rgba(0, 0, 0, 0.35)",
-                }}
-              >
-                <Image
-                  src={SITE_MEDIA.blindboxSeries.unboxGlow.src}
-                  alt={SITE_MEDIA.blindboxSeries.unboxGlow.alt}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 520px"
-                  quality={85}
-                  style={{ objectFit: "cover" }}
-                />
+              {/* Packaging 3D Box Visual (NO priority) */}
+              <div style={{ display: "grid", gap: "12px" }}>
+                <div
+                  style={{
+                    position: "relative",
+                    width: "100%",
+                    aspectRatio: "16 / 10",
+                    borderRadius: "var(--radius-md)",
+                    overflow: "hidden",
+                    border: "1px solid rgba(182, 152, 115, 0.45)",
+                    boxShadow: "0 18px 40px rgba(0, 0, 0, 0.35)",
+                  }}
+                >
+                  <Image
+                    src={SITE_MEDIA.packaging.box3d.src}
+                    alt={SITE_MEDIA.packaging.box3d.alt}
+                    fill
+                    sizes="(max-width: 768px) 100vw, 520px"
+                    quality={85}
+                    style={{ objectFit: "cover" }}
+                  />
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    fontSize: "12px",
+                    color: "var(--color-sand)",
+                  }}
+                >
+                  <span>Bao bì tiêu chuẩn HYPE2HAND RE-LOVED BLIND BOX (3D)</span>
+                  <button
+                    type="button"
+                    className="h2h-pill"
+                    style={{
+                      background: "rgba(250, 247, 242, 0.12)",
+                      color: "var(--color-champagne)",
+                      borderColor: "rgba(182, 152, 115, 0.55)",
+                      padding: "6px 12px",
+                      fontSize: "12px",
+                    }}
+                    onClick={() => setDielineModalOpen(true)}
+                  >
+                    Xem Thiết kế Dieline bao bì ↗
+                  </button>
+                </div>
               </div>
 
               {/* Invitation & Order Reveal Actions */}
@@ -3272,7 +3597,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                   className="h2h-eyebrow"
                   style={{ color: "var(--color-champagne)" }}
                 >
-                  MYSTERY UNBOXING LOUNGE · HYPE2HAND
+                  MYSTERY UNBOXING LOUNGE · HYPE2HAND RE-LOVED
                 </span>
 
                 <h2
@@ -3283,7 +3608,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                     lineHeight: 1.15,
                   }}
                 >
-                  Phòng Mở Hộp 6 Giai Đoạn
+                  Phòng Mở Hộp 6 Giai Đoạn &amp; Thẻ Sưu Tầm
                 </h2>
 
                 {user && paidOrders.length > 0 ? (
@@ -3299,8 +3624,8 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                       <strong style={{ color: "var(--color-ivory)" }}>
                         {paidOrders.length} đơn hàng đã thanh toán
                       </strong>{" "}
-                      sẵn sàng kích hoạt trải nghiệm mở hộp 6 giai đoạn gắn với
-                      phân bổ hệ thống.
+                      sẵn sàng kích hoạt trải nghiệm mở hộp 6 giai đoạn cho hộp
+                      HYPE2HAND RE-LOVED BLIND BOX nguyên seal.
                     </p>
 
                     <div style={{ display: "grid", gap: "10px" }}>
@@ -3330,7 +3655,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                               }}
                             >
                               {formatVnd(order.total_minor)} ·{" "}
-                              {order.payment_status}
+                              {formatPaymentStatusLabel(order.payment_status)}
                             </div>
                           </div>
                           <LuxuryButtonMotion>
@@ -3346,7 +3671,114 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                       ))}
                     </div>
 
-                    <div>
+                    {collectorCards.length > 0 && (
+                      <div
+                        style={{
+                          padding: "14px",
+                          borderRadius: "var(--radius-md)",
+                          background: "rgba(250, 247, 242, 0.06)",
+                          border: "1px solid rgba(182, 152, 115, 0.38)",
+                          display: "grid",
+                          gap: "10px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "8px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <span
+                            className="h2h-eyebrow"
+                            style={{ color: "var(--color-champagne)" }}
+                          >
+                            THẺ SƯU TẦM ĐÃ NHẬN ({collectorCards.length})
+                          </span>
+                          <a
+                            href="/dashboard"
+                            style={{
+                              fontSize: "12px",
+                              color: "var(--color-champagne)",
+                              textDecoration: "underline",
+                            }}
+                          >
+                            Quản lý tại Dashboard →
+                          </a>
+                        </div>
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns:
+                              "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+                            gap: "8px",
+                          }}
+                        >
+                          {collectorCards.slice(0, 4).map((card) => {
+                            const rarityMeta = getRarityDisplayMeta(card.rarity);
+                            return (
+                              <div
+                                key={card.id}
+                                style={{
+                                  padding: "10px 12px",
+                                  borderRadius: "var(--radius-sm)",
+                                  background: "rgba(20, 17, 15, 0.48)",
+                                  border: "1px solid rgba(182, 152, 115, 0.3)",
+                                  display: "grid",
+                                  gap: "4px",
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    gap: "6px",
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      fontSize: "10px",
+                                      fontWeight: 700,
+                                      padding: "2px 7px",
+                                      borderRadius: "999px",
+                                      background: rarityMeta.bg,
+                                      color: rarityMeta.color,
+                                      border: `1px solid ${rarityMeta.border}`,
+                                    }}
+                                  >
+                                    {rarityMeta.label}
+                                  </span>
+                                  <span style={{ fontSize: "11px", color: "var(--color-sand)" }}>
+                                    #{String(card.card_number).padStart(2, "0")} · {card.serial_prefix}
+                                  </span>
+                                </div>
+                                <strong style={{ fontSize: "13px", color: "var(--color-ivory)" }}>
+                                  {card.title}
+                                </strong>
+                                {card.wish_message && (
+                                  <p
+                                    style={{
+                                      margin: 0,
+                                      fontSize: "11.5px",
+                                      color: "var(--color-sand)",
+                                      fontStyle: "italic",
+                                      lineHeight: 1.4,
+                                    }}
+                                  >
+                                    “{card.wish_message}”
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
                       <button
                         type="button"
                         className="h2h-btn h2h-btn-outline"
@@ -3357,6 +3789,17 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                         onClick={() => triggerPreview(featuredProduct)}
                       >
                         Xem trước Trải nghiệm Mở hộp (Preview)
+                      </button>
+                      <button
+                        type="button"
+                        className="h2h-btn h2h-btn-outline"
+                        style={{
+                          borderColor: "rgba(215, 200, 180, 0.55)",
+                          color: "var(--color-champagne)",
+                        }}
+                        onClick={() => setDielineModalOpen(true)}
+                      >
+                        Thiết kế Dieline bao bì
                       </button>
                     </div>
                   </>
@@ -3369,11 +3812,46 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                         fontSize: "14px",
                       }}
                     >
-                      Thanh toán hiện chưa kích hoạt. Trải nghiệm mở hộp đang
-                      gắn với đơn hàng;
-                      biến thể sản phẩm cụ thể hiện chưa được phân bổ trong hệ
-                      thống. Bạn cũng có thể xem trước hiệu ứng.
+                      Mỗi hộp <strong>HYPE2HAND RE-LOVED BLIND BOX</strong> đều
+                      được tuyển chọn đồ cũ, vệ sinh khử khuẩn UV-C và niêm phong
+                      nguyên seal. Hoàn tất thanh toán qua VietQR hoặc COD để mở hộp
+                      và nhận thẻ sưu tầm Lucky 64 từ server — hoặc trải nghiệm
+                      xem trước bao bì 3D &amp; khuôn Dieline ngay tại đây.
                     </p>
+
+                    {user && collectorCards.length > 0 && (
+                      <div
+                        style={{
+                          padding: "12px 14px",
+                          borderRadius: "var(--radius-sm)",
+                          background: "rgba(250, 247, 242, 0.08)",
+                          border: "1px solid rgba(182, 152, 115, 0.38)",
+                          display: "grid",
+                          gap: "8px",
+                        }}
+                      >
+                        <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--color-champagne)" }}>
+                          Thẻ sưu tầm đã nhận ({collectorCards.length})
+                        </div>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                          {collectorCards.slice(0, 4).map((card) => (
+                            <span
+                              key={card.id}
+                              style={{
+                                fontSize: "12px",
+                                padding: "4px 10px",
+                                borderRadius: "var(--radius-pill)",
+                                background: "rgba(20, 17, 15, 0.55)",
+                                border: "1px solid rgba(182, 152, 115, 0.4)",
+                                color: "var(--color-ivory)",
+                              }}
+                            >
+                              #{String(card.card_number).padStart(2, "0")} {card.title} ({card.rarity.toUpperCase()})
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     <div
                       style={{
@@ -3408,6 +3886,18 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                         onClick={() => triggerPreview(featuredProduct)}
                       >
                         Xem trước Trải nghiệm Mở hộp (Preview)
+                      </button>
+
+                      <button
+                        type="button"
+                        className="h2h-btn h2h-btn-outline"
+                        style={{
+                          borderColor: "rgba(215, 200, 180, 0.55)",
+                          color: "var(--color-champagne)",
+                        }}
+                        onClick={() => setDielineModalOpen(true)}
+                      >
+                        Thiết kế Dieline bao bì
                       </button>
                     </div>
                   </>
@@ -3480,6 +3970,487 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
         onClose={() => setQuickViewState(null)}
         onPreviewUnbox={(prod) => triggerPreview(prod)}
       />
+
+      {/* Packaging Dieline Preview Modal */}
+      <AnimatedModal
+        open={dielineModalOpen}
+        onClose={() => setDielineModalOpen(false)}
+        className="h2h-modal-card h2h-modal-card-wide"
+        ariaLabel="Thiết kế Dieline bao bì HYPE2HAND RE-LOVED BLIND BOX"
+      >
+        <div className="h2h-modal-header">
+          <div>
+            <span className="h2h-eyebrow">PACKAGING BLUEPRINT · HYPE2HAND</span>
+            <h2 className="h2h-modal-title">
+              Thiết kế Dieline bao bì HYPE2HAND RE-LOVED BLIND BOX
+            </h2>
+            <p className="h2h-modal-subtitle">
+              Khuôn hộp giấy tái chế kraft kèm tem niêm phong kiểm định và khoang
+              bảo vệ thẻ sưu tầm Lucky 64.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="h2h-close-btn"
+            onClick={() => setDielineModalOpen(false)}
+            aria-label="Đóng xem Dieline"
+          >
+            ×
+          </button>
+        </div>
+
+        <div
+          style={{
+            marginTop: "var(--space-16)",
+            position: "relative",
+            width: "100%",
+            aspectRatio: "3 / 4",
+            maxHeight: "65vh",
+            borderRadius: "var(--radius-md)",
+            overflow: "hidden",
+            border: "1px solid var(--color-sand)",
+            background: "var(--color-warm-cream)",
+          }}
+        >
+          <Image
+            src={SITE_MEDIA.packaging.dieline.src}
+            alt={SITE_MEDIA.packaging.dieline.alt}
+            fill
+            sizes="(max-width: 860px) 100vw, 720px"
+            quality={90}
+            style={{ objectFit: "contain" }}
+          />
+        </div>
+
+        <div
+          className="h2h-modal-footer"
+          style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}
+        >
+          <a
+            href={SITE_MEDIA.packaging.dieline.src}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h2h-btn h2h-btn-outline"
+          >
+            Mở ảnh gốc (/images/packaging-dieline.jpg) ↗
+          </a>
+          <button
+            type="button"
+            className="h2h-btn h2h-btn-obsidian"
+            onClick={() => setDielineModalOpen(false)}
+          >
+            Đóng
+          </button>
+        </div>
+      </AnimatedModal>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Collector Cards Preview (Connected to `/api/v1/blindboxes/cards/catalog`)  */
+/* -------------------------------------------------------------------------- */
+
+type RarityTierKey = "normal" | "rare" | "legendary" | "ultra" | "secret";
+
+interface RarityTierFallback {
+  key: RarityTierKey;
+  label: string;
+  count: number;
+  percent: string;
+  number: string;
+  title: string;
+  wish: string;
+  serial: string;
+  symbol: string;
+}
+
+const FALLBACK_LUCKY_TIERS: readonly RarityTierFallback[] = [
+  {
+    key: "normal",
+    label: "NORMAL",
+    count: 32,
+    percent: "50%",
+    number: "01",
+    title: "Mầm Bình Yên",
+    wish: "Hôm nay, mỗi bước nhỏ của bạn đều đang đưa bạn đến gần điều tốt đẹp.",
+    serial: "N-001",
+    symbol: "✦",
+  },
+  {
+    key: "rare",
+    label: "RARE",
+    count: 16,
+    percent: "25%",
+    number: "33",
+    title: "Người Gieo Mầm",
+    wish: "Hạt mầm nhỏ nhất cũng mang được cả một khu rừng trong tương lai.",
+    serial: "R-033",
+    symbol: "❖",
+  },
+  {
+    key: "legendary",
+    label: "LEGENDARY",
+    count: 8,
+    percent: "12.5%",
+    number: "49",
+    title: "Cầu Vồng Sau Lạnh",
+    wish: "Cầu vồng không giận khi trời lạnh; nó chỉ chờ đúng lúc để xuất hiện.",
+    serial: "L-049",
+    symbol: "☼",
+  },
+  {
+    key: "ultra",
+    label: "ULTRA LEGENDARY",
+    count: 6,
+    percent: "9.375%",
+    number: "57",
+    title: "Phượng Hoàng Nhỏ",
+    wish: "Mỗi lần bắt đầu lại, bạn mang theo cả một phần rực rỡ hơn.",
+    serial: "U-057",
+    symbol: "♛",
+  },
+  {
+    key: "secret",
+    label: "SECRET",
+    count: 2,
+    percent: "3.125%",
+    number: "63",
+    title: "Thánh Thể May Mắn",
+    wish: "May mắn tìm đến người biết trân trọng điều họ đang nhận.",
+    serial: "S-063",
+    symbol: "◈",
+  },
+];
+
+function normalizeRarityTierKey(rarity: string): RarityTierKey {
+  const normalized = rarity.trim().toLowerCase();
+  if (normalized.includes("secret")) return "secret";
+  if (normalized.includes("ultra")) return "ultra";
+  if (normalized.includes("legend")) return "legendary";
+  if (normalized.includes("rare")) return "rare";
+  return "normal";
+}
+
+function formatTierPercent(count: number, total: number): string {
+  if (total <= 0) return "0%";
+  const pct = (count / total) * 100;
+  return `${Number(pct.toFixed(3))}%`;
+}
+
+export function CollectorCardsPreviewClient() {
+  const [catalogItems, setCatalogItems] = useState<CollectorCatalogItem[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState<"loading" | "live" | "fallback">("loading");
+  const [selectedTier, setSelectedTier] = useState<RarityTierKey | "all">("all");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listCollectorCatalog(controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const items = Array.isArray(res.items) ? res.items : [];
+        if (items.length > 0) {
+          setCatalogItems(items);
+          setCatalogStatus("live");
+        } else {
+          setCatalogStatus("fallback");
+        }
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setCatalogStatus("fallback");
+      });
+    return () => controller.abort();
+  }, []);
+
+  const groupedByTier = useMemo(() => {
+    const map: Record<RarityTierKey, CollectorCatalogItem[]> = {
+      normal: [],
+      rare: [],
+      legendary: [],
+      ultra: [],
+      secret: [],
+    };
+    for (const item of catalogItems) {
+      map[normalizeRarityTierKey(item.rarity)].push(item);
+    }
+    return map;
+  }, [catalogItems]);
+
+  const totalCatalogCount = catalogItems.length > 0 ? catalogItems.length : 64;
+
+  const tiersDisplay = useMemo(() => {
+    return FALLBACK_LUCKY_TIERS.map((fallback) => {
+      const liveCards = groupedByTier[fallback.key];
+      if (catalogItems.length === 0 || liveCards.length === 0) {
+        return {
+          ...fallback,
+          liveCount: catalogItems.length > 0 ? 0 : fallback.count,
+          totalPool: totalCatalogCount,
+          sampleCard: null as CollectorCatalogItem | null,
+        };
+      }
+      const sample = liveCards[0];
+      return {
+        ...fallback,
+        count: liveCards.length,
+        liveCount: liveCards.length,
+        percent: formatTierPercent(liveCards.length, totalCatalogCount),
+        number: String(sample.card_number).padStart(2, "0"),
+        title: sample.title || fallback.title,
+        wish: sample.wish_message?.trim() || fallback.wish,
+        serial: sample.serial_prefix
+          ? `${sample.serial_prefix}-${String(sample.card_number).padStart(3, "0")}`
+          : fallback.serial,
+        totalPool: totalCatalogCount,
+        sampleCard: sample,
+      };
+    });
+  }, [catalogItems.length, groupedByTier, totalCatalogCount]);
+
+  const filteredLiveCards = useMemo(() => {
+    if (catalogItems.length === 0) return [];
+    if (selectedTier === "all") return catalogItems;
+    return groupedByTier[selectedTier];
+  }, [catalogItems, groupedByTier, selectedTier]);
+
+  return (
+    <section className="lucky-page">
+      <header
+        className="lucky-heading"
+        style={{ display: "grid", gap: "10px", justifyItems: "center" }}
+      >
+        <Link
+          className="lucky-back"
+          href="/blindbox"
+          style={{ marginBottom: "6px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+        >
+          ← Trở lại Sàn Blindbox Đồ Cũ &amp; Tái Chế
+        </Link>
+        <span className="h2h-eyebrow">H2H COLLECTOR SERIES · RE-LOVED LUCKY 64</span>
+        <h1>Lucky 64</h1>
+        <p>
+          64 thẻ sưu tầm &amp; lời chúc nguyên bản · càng hiếm càng sâu sắc · 1 thẻ cấp
+          tự động từ server sau mỗi hộp HYPE2HAND RE-LOVED BLIND BOX đã thanh toán
+        </p>
+        <div style={{ marginTop: "14px", display: "flex", justifyContent: "center" }}>
+          <span
+            className={
+              catalogStatus === "live"
+                ? "h2h-badge h2h-badge-live"
+                : "h2h-badge h2h-badge-limited"
+            }
+          >
+            {catalogStatus === "live"
+              ? `Đồng bộ API thực tế · ${catalogItems.length} mẫu thẻ từ hệ thống`
+              : catalogStatus === "loading"
+                ? "Đang đồng bộ danh mục thẻ từ hệ thống..."
+                : "Hiển thị bộ mẫu chuẩn 64 thẻ (DB chưa seed danh mục thẻ)"}
+          </span>
+        </div>
+      </header>
+
+      <div className="lucky-rarity-bar" aria-label="Tỷ lệ rơi 64 thẻ">
+        {tiersDisplay.map((tier) => {
+          const isSelected = selectedTier === tier.key;
+          return (
+            <button
+              type="button"
+              className={`lucky-rarity-cell lucky-rarity-${tier.key}`}
+              key={tier.key}
+              onClick={() =>
+                setSelectedTier((prev) => (prev === tier.key ? "all" : tier.key))
+              }
+              style={{
+                border: 0,
+                textAlign: "left",
+                cursor: "pointer",
+                background: isSelected ? "rgba(182, 152, 115, 0.18)" : "transparent",
+              }}
+              aria-pressed={isSelected}
+            >
+              <span>{tier.label}</span>
+              <strong>{tier.percent}</strong>
+              <small>
+                {tier.count} thẻ · từ #{tier.number}
+              </small>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="lucky-gallery">
+        {tiersDisplay.map((tier) => (
+          <article className={`lucky-card lucky-card-${tier.key}`} key={tier.key}>
+            <div className="lucky-card-shadow" />
+            <div className="lucky-card-face">
+              <div className="lucky-card-foil" />
+              <header>
+                <span>HYPE2HAND</span>
+                <span>{tier.serial}</span>
+              </header>
+              <div className="lucky-card-orbit" aria-hidden="true">
+                <span>{tier.symbol}</span>
+              </div>
+              <div className="lucky-card-copy">
+                <span className="lucky-card-rarity">{tier.label}</span>
+                <h2>{tier.title}</h2>
+                <p>“{tier.wish}”</p>
+              </div>
+              <footer>
+                <span>{tier.percent} DROP RATE</span>
+                <span>
+                  {tier.count} / {tier.totalPool}
+                </span>
+              </footer>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {catalogItems.length > 0 && (
+        <div
+          style={{
+            maxWidth: "1380px",
+            margin: "28px auto 0",
+            padding: "20px",
+            borderRadius: "var(--radius-md)",
+            border: "1px solid rgba(78, 68, 54, 0.16)",
+            background: "rgba(255, 255, 255, 0.68)",
+            display: "grid",
+            gap: "14px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "10px",
+            }}
+          >
+            <div>
+              <span className="h2h-eyebrow">DANH MỤC THỰC TẾ TỪ BACKEND</span>
+              <h2
+                className="h2h-serif"
+                style={{ margin: "4px 0 0", fontSize: "22px", color: "var(--color-obsidian)" }}
+              >
+                Danh sách Thẻ sưu tầm ({filteredLiveCards.length}/{catalogItems.length})
+              </h2>
+            </div>
+
+            <div className="h2h-pill-row">
+              <button
+                type="button"
+                className={`h2h-pill ${selectedTier === "all" ? "h2h-pill-active" : ""}`}
+                onClick={() => setSelectedTier("all")}
+              >
+                Tất cả ({catalogItems.length})
+              </button>
+              {tiersDisplay.map((tier) => (
+                <button
+                  key={tier.key}
+                  type="button"
+                  className={`h2h-pill ${selectedTier === tier.key ? "h2h-pill-active" : ""}`}
+                  onClick={() => setSelectedTier(tier.key)}
+                >
+                  {tier.label} ({tier.liveCount})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 240px), 1fr))",
+              gap: "10px",
+            }}
+          >
+            {filteredLiveCards.slice(0, 16).map((card) => {
+              const rarityMeta = getRarityDisplayMeta(card.rarity);
+              return (
+                <div
+                  key={`${card.card_number}-${card.serial_prefix}`}
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: "var(--radius-sm)",
+                    background: "var(--color-ivory)",
+                    border: "1px solid var(--color-sand)",
+                    display: "grid",
+                    gap: "5px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "6px",
+                    }}
+                  >
+                    <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--color-taupe)" }}>
+                      #{String(card.card_number).padStart(2, "0")} · {card.serial_prefix}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: "10px",
+                        fontWeight: 700,
+                        padding: "2px 7px",
+                        borderRadius: "999px",
+                        background: rarityMeta.bg,
+                        color: rarityMeta.color,
+                        border: `1px solid ${rarityMeta.border}`,
+                      }}
+                    >
+                      {rarityMeta.label}
+                    </span>
+                  </div>
+                  <strong style={{ fontSize: "14px", color: "var(--color-obsidian)" }}>
+                    {card.title}
+                  </strong>
+                  {card.wish_message ? (
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "12px",
+                        color: "var(--color-deep-brown)",
+                        fontStyle: "italic",
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      “{card.wish_message}”
+                    </p>
+                  ) : (
+                    card.set_code && (
+                      <span style={{ fontSize: "11px", color: "var(--color-taupe)" }}>
+                        Set: {card.set_code}
+                      </span>
+                    )
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {filteredLiveCards.length > 16 && (
+            <p style={{ margin: 0, fontSize: "12px", color: "var(--color-taupe)" }}>
+              Đang hiển thị 16 / {filteredLiveCards.length} thẻ thuộc bộ lọc hiện tại.
+            </p>
+          )}
+        </div>
+      )}
+
+      <aside className="lucky-note">
+        <strong>LUẬT SƯU TẬP &amp; CẤP THẺ SERVER-SIDE</strong>
+        <p>
+          Trang này hiển thị cấu trúc 5 bậc độ hiếm của bộ thẻ Lucky 64 đồng bộ từ{" "}
+          <code>/api/v1/blindboxes/cards/catalog</code>. Kết quả thẻ thực tế chỉ được
+          backend cấp phát ngẫu nhiên theo trọng số sau khi đơn hàng Blindbox Đồ Cũ
+          &amp; Tái Chế hoàn tất thanh toán hợp lệ (VietQR hoặc COD) và tuyệt đối
+          không thể can thiệp, đổi lại hoặc nhân bản từ phía frontend.
+        </p>
+      </aside>
     </section>
   );
 }

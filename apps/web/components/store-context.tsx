@@ -24,12 +24,14 @@ import {
   getStoredToken,
   listAuctions,
   listBlindboxes,
+  listCollectorCards,
   listBuyerOrders,
   listCategories,
   loginAccount,
   logoutAccount,
   registerAccount,
   setStoredToken,
+  simulateBlindboxPayment,
   subscribeTokenChange,
   updateBlindboxCartItem,
 } from "@/lib/api";
@@ -135,11 +137,15 @@ export interface StoreContextValue {
 
   checkoutLoading: boolean;
   checkoutResult: CheckoutResponse | null;
+  checkoutPaymentMethod: "cod" | "bank_transfer";
   submitCheckout: (
     shippingAddress: Record<string, unknown>,
     paymentMethod?: "cod" | "bank_transfer"
   ) => Promise<CheckoutResponse | null>;
   clearCheckoutResult: () => void;
+  confirmPayment: () => Promise<boolean>;
+  collectorCards: import("@/lib/types").CollectorCardItem[];
+  refreshCollectorCards: () => Promise<void>;
 
   /* Orders & Blindbox Reveal */
   buyerOrders: BuyerOrderItem[];
@@ -205,11 +211,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutResult, setCheckoutResult] =
     useState<CheckoutResponse | null>(null);
+  const [checkoutPaymentMethod, setCheckoutPaymentMethod] = useState<
+    "cod" | "bank_transfer"
+  >("cod");
   const [buyerOrders, setBuyerOrders] = useState<BuyerOrderItem[]>([]);
   const [revealOrder, setRevealOrder] = useState<BuyerOrderItem | null>(null);
 
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+
+  const [collectorCards, setCollectorCards] = useState<import("@/lib/types").CollectorCardItem[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -268,11 +279,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshCatalog = useCallback(async () => {
     setLoadingCatalog(true);
     try {
-      const [blindboxRes, categoryRes] = await Promise.all([
-        listBlindboxes({ limit: 50, offset: 0 }),
+      const pageLimit = 100;
+      const [firstPage, categoryRes] = await Promise.all([
+        listBlindboxes({ limit: pageLimit, offset: 0 }),
         listCategories().catch(() => ({ items: [] })),
       ]);
-      setBlindboxes(blindboxRes.items || []);
+      const allItems: BlindboxProduct[] = [...(firstPage.items || [])];
+      if (allItems.length === pageLimit) {
+        let offset = pageLimit;
+        for (let page = 1; page < 20; page += 1) {
+          const nextPage = await listBlindboxes({ limit: pageLimit, offset });
+          const nextItems = nextPage.items || [];
+          allItems.push(...nextItems);
+          if (nextItems.length < pageLimit) break;
+          offset += pageLimit;
+        }
+      }
+      setBlindboxes(allItems);
       if (categoryRes.items.length > 0) {
         setCategories(categoryRes.items);
       }
@@ -327,15 +350,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!token) {
       setUser(null);
       setBuyerOrders([]);
+      setCollectorCards([]);
       return;
     }
     const controller = new AbortController();
     getMe(token, controller.signal)
       .then((me) => {
         setUser(me);
-        return listBuyerOrders(token, controller.signal)
-          .then((res) => setBuyerOrders(res.items || []))
-          .catch(() => null);
+        return Promise.all([
+          listBuyerOrders(token, controller.signal).then((res) => setBuyerOrders(res.items || [])).catch(() => null),
+          listCollectorCards(token).then((res) => setCollectorCards(res.items || [])).catch(() => null),
+        ]);
       })
       .catch((reason) => {
         if (controller.signal.aborted) return;
@@ -418,7 +443,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setStoredToken("");
     setUser(null);
     setBuyerOrders([]);
+    setCollectorCards([]);
     setCheckoutResult(null);
+    setCheckoutPaymentMethod("cod");
     setDashboardOpen(false);
     notify("info", "Đã đăng xuất khỏi tài khoản.");
   }, [notify, token]);
@@ -495,6 +522,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                   skuId: sku.id,
                   title: product.title,
                   slug: product.slug,
+                  categorySlug: product.category_slug,
+                  categoryName: product.category_name,
                   skuCode: sku.sku_code,
                   variantLabel: sku.variant_label,
                   priceMinor: sku.price_minor,
@@ -589,6 +618,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return null;
       }
 
+      const resolvedMethod = paymentMethod ?? "cod";
+      setCheckoutPaymentMethod(resolvedMethod);
       setCheckoutLoading(true);
       try {
         const freshCart = await createBlindboxCart();
@@ -611,12 +642,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           guest_token: checkoutSession.guestToken,
           shipping_address: shippingAddress,
           shipping_minor: DEFAULT_SHIPPING_MINOR,
-          payment_method: paymentMethod ?? "cod",
+          payment_method: resolvedMethod,
         });
 
-        setCheckoutResult(checkout);
+        const enrichedCheckout: CheckoutResponse = {
+          ...checkout,
+          paymentMethod: resolvedMethod,
+        };
+        setCheckoutResult(enrichedCheckout);
         notify("success", `Đã tạo đơn ${checkout.order_number}.`);
-        return checkout;
+        return enrichedCheckout;
       } catch (reason) {
         notify(
           "error",
@@ -633,6 +668,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const clearCheckoutResult = useCallback(() => {
     setCheckoutResult(null);
   }, []);
+
+  const refreshCollectorCards = useCallback(async () => {
+    if (!token) return;
+    try {
+      const response = await listCollectorCards(token);
+      setCollectorCards(response.items || []);
+    } catch {
+      setCollectorCards([]);
+    }
+  }, [token]);
+
+  const confirmPayment = useCallback(async (): Promise<boolean> => {
+    if (!token || !checkoutResult) return false;
+    try {
+      await simulateBlindboxPayment(token, checkoutResult.payment_attempt_id, { result: "success" });
+      setCheckoutResult((current) => current ? {
+        ...current,
+        status: "paid",
+        payment_status: "paid",
+      } : current);
+      await Promise.all([refreshBuyerOrders(), refreshCollectorCards()]);
+      notify("success", "Thanh toán thành công — đã nhận thẻ sưu tầm.");
+      return true;
+    } catch (reason) {
+      notify("error", reason instanceof Error ? reason.message : "Không thể xác nhận thanh toán");
+      return false;
+    }
+  }, [checkoutResult, notify, refreshBuyerOrders, refreshCollectorCards, token]);
 
   const openRevealForOrderIdOrLatest = useCallback(
     (orderId?: string) => {
@@ -771,8 +834,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearCart,
       checkoutLoading,
       checkoutResult,
+      checkoutPaymentMethod,
       submitCheckout,
       clearCheckoutResult,
+      confirmPayment,
+      collectorCards,
+      refreshCollectorCards,
       buyerOrders,
       refreshBuyerOrders,
       revealOrder,
@@ -825,8 +892,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearCart,
       checkoutLoading,
       checkoutResult,
+      checkoutPaymentMethod,
       submitCheckout,
       clearCheckoutResult,
+      confirmPayment,
+      collectorCards,
+      refreshCollectorCards,
       buyerOrders,
       refreshBuyerOrders,
       revealOrder,

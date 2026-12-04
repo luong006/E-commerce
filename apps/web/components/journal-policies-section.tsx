@@ -44,11 +44,11 @@ const JOURNAL_ARTICLES: readonly JournalArticle[] = [
   {
     id: "sneaker-authentication-vn",
     issueNumber: "NO. 01",
-    category: "Sneakers · Kiểm định",
+    category: "Đồ cũ tuyển chọn · Kiểm định",
     title:
-      "Nghệ thuật Legit Check Sneaker: Từ Tem Hộp UV đến Thị Trường Thứ Cấp Việt Nam",
+      "Chuẩn Kiểm Định & Khử Khuẩn Đồ Cũ: Từ Phân Hạng Độ Mới Đến Thị Trường Thứ Cấp Việt Nam",
     excerpt:
-      "Giải mã 7 điểm kiểm định vật lý giúp đôi giày giới hạn giữ trọn giá trị sưu tầm khi chuyển nhượng C2C.",
+      "Giải mã quy trình kiểm định 7 bước giúp đồ cũ tuyển chọn — từ sneaker, đồng hồ đến máy ảnh retro — giữ trọn niềm tin khi giao dịch C2C.",
     author: "Ban Kiểm Định Hype2Hand",
     readTime: "6 phút đọc",
     publishedAt: "Tháng 03, 2026",
@@ -56,13 +56,13 @@ const JOURNAL_ARTICLES: readonly JournalArticle[] = [
     initialViews: 1420,
     initialLikes: 186,
     paragraphs: [
-      "Thị trường sneaker thứ cấp tại Việt Nam đang chuyển dịch mạnh mẽ từ mô hình trao đổi tự phát trên mạng xã hội sang các sàn giao dịch tuyển chọn có kiểm định. Khi giá trị một phiên bản collab giới hạn có thể dao động từ vài triệu đến hàng chục triệu đồng, niềm tin không thể chỉ dựa vào ảnh chụp thiếu sáng của người bán.",
-      "Tại phòng lab Hype2Hand, quy trình kiểm định vật lý bắt đầu từ tem hộp và mã lô sản xuất dưới đèn UV bước sóng 365nm, sau đó đi sâu vào mật độ đường khâu đế trong (insole stitching), cấu trúc lót gót, độ đàn hồi của bộ đệm và mùi keo nguyên bản đặc trưng của từng nhà máy.",
+      "Thị trường đồ cũ sưu tầm tại Việt Nam đang chuyển dịch mạnh mẽ từ mô hình trao đổi tự phát trên mạng xã hội sang các sàn giao dịch tuyển chọn có kiểm định và làm sạch chuyên nghiệp. Khi giá trị một vật phẩm cổ điển hay phiên bản giới hạn nằm ở tình trạng bảo quản, niềm tin không thể chỉ dựa vào ảnh chụp thiếu sáng của người bán.",
+      "Tại trạm tuyển chọn Hype2Hand, mọi vật phẩm 2Hand trước khi bước vào vòng đời mới đều trải qua làm sạch siêu âm, khử khuẩn UV-C 365nm/254nm và đối chiếu chi tiết vật lý: tem hộp, mã lô, mật độ đường khâu, cơ cấu máy hoặc dấu hiệu phục chế nguyên bản.",
       "Điểm khác biệt cốt lõi trong thương mại điện tử C2C bền vững nằm ở việc chuẩn hóa tình trạng vật phẩm. Thay vì dùng những cụm từ cảm tính như 'new 99%', mọi sản phẩm đều phải khai báo mã tình trạng (condition_code), phụ kiện đi kèm (included_items) và bảng mô tả khuyết điểm chi tiết (defects_disclosure).",
-      "Khi hồ sơ kiểm định được số hóa và gắn với tem niêm phong chống giả, cả người mua lẫn người bán đều được bảo vệ khỏi tranh chấp hậu kiểm — tạo nền tảng cho thanh khoản lành mạnh trong cộng đồng sưu tầm Việt Nam.",
+      "Khi hồ sơ kiểm định được số hóa và gắn với tem niêm phong bảo chứng, cả người mua lẫn người bán đều được bảo vệ khỏi tranh chấp hậu kiểm — tạo nền tảng cho thanh khoản lành mạnh trong cộng đồng sưu tầm đồ cũ Việt Nam.",
     ],
     keyTakeaways: [
-      "Kiểm tra đa tầng: tem hộp UV, chỉ khâu đế trong, cấu trúc midsole và phụ kiện đi kèm.",
+      "Kiểm định đa tầng kết hợp vệ sinh siêu âm, khử khuẩn UV-C và soi chi tiết vật liệu.",
       "Chuẩn hóa condition_code và defects_disclosure giúp loại bỏ tranh chấp cảm tính.",
       "Tem niêm phong bảo chứng đi kèm hồ sơ ảnh lưu trữ trên hệ thống trước khi xuất kho.",
     ],
@@ -70,11 +70,11 @@ const JOURNAL_ARTICLES: readonly JournalArticle[] = [
   {
     id: "streetwear-archive-value",
     issueNumber: "NO. 02",
-    category: "Streetwear · Archive",
+    category: "Tái chế · Upcycled Archive",
     title:
-      "Văn Hóa Streetwear & Archive Fashion: Vì Sao Độ Mới Cần Được Chuẩn Hóa?",
+      "Thời Trang Vintage & Phụ Kiện Denim/Da Tái Chế: Vì Sao Độ Mới Cần Được Chuẩn Hóa?",
     excerpt:
-      "Khi áo khoác collab và phụ kiện giới hạn trở thành tài sản văn hóa, ngôn ngữ mô tả minh bạch quyết định thanh khoản.",
+      "Khi trang phục 2Hand tuyển chọn và túi da/denim tái sinh trở thành lựa chọn tiêu dùng bền vững, ngôn ngữ phân hạng minh bạch quyết định giá trị.",
     author: "Minh Khôi · Curatorial Desk",
     readTime: "5 phút đọc",
     publishedAt: "Tháng 03, 2026",
@@ -82,51 +82,51 @@ const JOURNAL_ARTICLES: readonly JournalArticle[] = [
     initialViews: 1185,
     initialLikes: 142,
     paragraphs: [
-      "Từ những chiếc hoodie box-logo đầu thập niên 2010 đến các mẫu áo khoác kỹ thuật collab hiếm gặp, streetwear tại Hà Nội và TP.HCM đã bước qua giai đoạn chạy theo xu hướng nhất thời để hình thành lớp nhà sưu tầm Archive thực thụ.",
-      "Khác với hàng tiêu dùng thông thường, giá trị của trang phục Archive phụ thuộc chặt chẽ vào lịch sử phát hành, tem giặt nguyên bản (wash tag), khóa kéo kim loại khắc chìm và trạng thái bảo quản bề mặt vải. Chỉ một vết rạn in nhỏ hoặc thiếu tag phụ cũng làm thay đổi đáng kể mức định giá.",
-      "Trên kênh C2C của Hype2Hand, mọi listing streetwear trước khi hiển thị công khai đều đi qua hàng chờ kiểm duyệt của Moderator. Người bán có trách nhiệm cung cấp ảnh cận cảnh chất liệu và trung thực ghi nhận các dấu hiệu đã qua sử dụng.",
-      "Chính sự minh bạch ngay từ khâu niêm yết giúp người sưu tầm tự tin đưa ra mức giá xứng đáng cho những món đồ mang dấu ấn lịch sử, đồng thời hạn chế tối đa tỷ lệ hoàn trả vì sai lệch kỳ vọng.",
+      "Từ những chiếc áo khoác vintage đầu thập niên 2010 đến các mẫu túi chắp vá denim và da vụn tái chế, thời trang thứ cấp tại Hà Nội và TP.HCM đã bước qua giai đoạn mua sắm ngẫu hứng để hình thành thế hệ tiêu dùng bền vững có gu thẩm mỹ rõ rệt.",
+      "Khác với hàng sản xuất hàng loạt, giá trị của đồ cũ tuyển chọn và sản phẩm upcycled phụ thuộc chặt chẽ vào chất lượng xử lý hậu thu mua: giặt enzyme sinh học, hấp hơi 120°C khử mùi ozone, dưỡng sáp ong tự nhiên cho đồ da và kiểm tra độ bền đường may.",
+      "Trên Hype2Hand, nhóm sản phẩm thời trang và phụ kiện tái chế được phân tách rành mạch: các món độc bản giá trị cao đi qua hàng chờ kiểm duyệt Moderator để lên sàn đấu giá C2C, trong khi các lô tuyển chọn đồng đều về chất lượng được phân hạng độ mới (90–99%) để đóng gói thành Blindbox B2C.",
+      "Chính sự minh bạch về tỷ lệ chất liệu tái chế (upcycled_ratio) và dấu hiệu thời gian (patina) giúp người mua tự tin đón nhận vòng đời thứ hai của mỗi món đồ mà không còn tâm lý e ngại hàng cũ.",
     ],
     keyTakeaways: [
-      "Wash tag, phông chữ tem cổ và chi tiết kim loại là bộ ba dấu hiệu nhận diện cốt lõi.",
-      "Tiền kiểm của Moderator giúp loại bỏ listing thiếu thông tin trước khi lên sàn.",
-      "Minh bạch dấu hiệu thời gian (patina) nâng cao uy tín dài hạn của người bán C2C.",
+      "Giặt enzyme, hấp hơi và dưỡng chất liệu tự nhiên đảm bảo tiêu chuẩn vệ sinh cho đồ 2Hand.",
+      "Tiền kiểm của Moderator giúp loại bỏ listing C2C thiếu trung thực trước khi lên sàn.",
+      "Công khai phân hạng độ mới và tỷ lệ tái chế tạo niềm tin cho mô hình kinh tế tuần hoàn.",
     ],
   },
   {
     id: "blindbox-b2c-transparency",
     issueNumber: "NO. 03",
-    category: "Blindbox · B2C Studio",
+    category: "Blindbox Đồ Cũ · B2C Studio",
     title:
-      "Tâm Lý Học Sưu Tầm Blindbox & Chuẩn Minh Bạch Tỷ Lệ Secret Tại Việt Nam",
+      "HYPE2HAND RE-LOVED BLIND BOX: Biến Đồ Cũ Tuyển Chọn Thành Trải Nghiệm Mở Hộp Nguyên Seal",
     excerpt:
-      "Điều gì khiến khoảnh khắc bóc seal hộp mù trở thành nghi thức cảm xúc — và cách kênh B2C bảo vệ sự công bằng.",
-    author: "Lan Phương · Art Toy Culture",
+      "Từ khâu thu mua, vệ sinh khử khuẩn đến đóng hộp HYPE2HAND RE-LOVED BLIND BOX nguyên seal kèm 64 thẻ Lucky 64 minh bạch.",
+    author: "Lan Phương · Curatorial & Packaging",
     readTime: "5 phút đọc",
     publishedAt: "Tháng 03, 2026",
     media: SITE_MEDIA.journals[2],
     initialViews: 1960,
     initialLikes: 274,
     paragraphs: [
-      "Sự bùng nổ của Designer Toys và Blindbox trong giới trẻ Việt Nam không đơn thuần là trào lưu mua sắm nhất thời. Đó là sự giao thoa giữa nghệ thuật điêu khắc thu nhỏ, yếu tố bất ngờ có kiểm soát và niềm vui hoàn thiện bộ sưu tập theo từng series.",
-      "Tuy nhiên, nỗi lo lớn nhất của người chơi khi mua hộp mù trực tuyến là tình trạng hộp bị cân trọng lượng, bóc seal trước để lọc nhân vật hiếm (Secret) hoặc bán vượt tồn kho trong các đợt mở bán giới hạn.",
-      "Mô hình B2C của Hype2Hand giải quyết triệt để điểm nghẽn này bằng 3 cam kết vận hành: niêm yết nguyên seal 100%, công khai bảng tỷ lệ rơi từng nhân vật (1/12 thường, 1/72 hoặc 1/144 Secret) ngay trước bước thanh toán, và khóa giữ chỗ tồn kho 30 phút trong phiên checkout.",
-      "Sau khi đơn hàng hoàn tất thanh toán số, người mua có thể kích hoạt trải nghiệm mở hộp trực quan 6 bước để ghi nhận nhân vật vào tủ sưu tầm cá nhân với lịch sử đối soát minh bạch.",
+      "Blindbox đồ cũ tuyển chọn & tái chế là câu trả lời của Hype2Hand cho bài toán làm mới trải nghiệm mua sắm đồ second-hand. Thay vì bày bán rời rạc từng món đồ cũ nhỏ lẻ như trang sức tái chế, đồ chơi retro, gốm sứ decor hay băng đĩa cổ, chúng tôi tuyển chọn theo 10 danh mục chủ đề rõ ràng.",
+      "Mỗi món đồ sau thu mua đều được làm sạch chuyên sâu, khử khuẩn UV-C 99.9%, phân hạng độ mới (Grade A/B, 90%–99%) và công khai thông số upcycled_ratio ngay trên thẻ sản phẩm trước khi đóng gói vào hộp bao bì tiêu chuẩn HYPE2HAND RE-LOVED BLIND BOX.",
+      "Kênh B2C cam kết niêm phong nguyên seal tại xưởng đóng gói Hype2Hand sau kiểm định, công khai đầy đủ randomness_disclosure và khóa giữ chỗ tồn kho 30 phút trong phiên checkout VietQR hoặc COD để chống bán vượt tồn kho.",
+      "Sau khi đơn hàng hoàn tất thanh toán hợp lệ, backend tự động cấp phát ngẫu nhiên 1 thẻ sưu tầm trong bộ Lucky 64 kèm lời chúc nguyên bản theo 5 bậc độ hiếm, đồng bộ ngay vào Phòng Mở Hộp 6 giai đoạn và Dashboard cá nhân của người mua.",
     ],
     keyTakeaways: [
-      "Công khai xác suất nhân vật thường và Secret trước khi xác nhận giỏ hàng.",
-      "Cơ chế giữ chỗ tồn kho 30 phút ngăn ngừa oversell khi có nhiều người mua cùng lúc.",
-      "Hộp nguyên seal B2C đi kèm quy trình đổi mới nếu hư hại ngoại quan khi vận chuyển.",
+      "10 danh mục đồ cũ & tái chế được vệ sinh khử khuẩn UV-C và phân hạng độ mới rõ ràng.",
+      "Đóng gói nguyên seal chuẩn bao bì HYPE2HAND RE-LOVED BLIND BOX, giữ tồn kho 30 phút.",
+      "Mỗi hộp đã thanh toán nhận thêm thẻ sưu tầm Lucky 64 do server cấp phát chống gian lận.",
     ],
   },
   {
     id: "c2c-auction-escrow",
     issueNumber: "NO. 04",
-    category: "Đấu giá C2C · Ký quỹ",
+    category: "Đấu giá Đồ Cũ C2C · Ký quỹ",
     title:
-      "Kiến Trúc Đấu Giá C2C Minh Bạch: Chống Thổi Giá & Ký Quỹ Bảo Vệ Người Thắng",
+      "Kiến Trúc Đấu Giá Đồ Cũ C2C Minh Bạch: Chống Thổi Giá & Ký Quỹ Bảo Vệ Người Thắng",
     excerpt:
-      "Cơ chế bước giá chuẩn hóa, lịch sử đặt giá ẩn danh theo #sequence và quy trình ký quỹ 48 giờ cho vật phẩm độc bản.",
+      "Cơ chế bước giá chuẩn hóa, lịch sử đặt giá ẩn danh theo #sequence và quy trình ký quỹ 48 giờ cho vật phẩm đồ cũ độc bản.",
     author: "Trần Gia Bảo · Auction Ops",
     readTime: "7 phút đọc",
     publishedAt: "Tháng 03, 2026",
@@ -134,15 +134,15 @@ const JOURNAL_ARTICLES: readonly JournalArticle[] = [
     initialViews: 1340,
     initialLikes: 165,
     paragraphs: [
-      "Đấu giá trực tuyến là phương thức định giá công bằng nhất cho những vật phẩm sưu tầm khan hiếm như máy ảnh phim cổ điển, console retro nguyên hộp hay sneaker sample. Nhưng mô hình đấu giá qua bình luận livestream truyền thống thường thiếu cơ chế bảo vệ dòng tiền và dễ phát sinh 'bom hàng' hoặc quân xanh thổi giá.",
-      "Kiến trúc phòng đấu giá C2C tại Hype2Hand áp dụng xác thực tài khoản trước khi tham gia đặt giá, khóa bước giá tối thiểu hợp lệ theo từng phiên và tự động ghi nhận lịch sử đặt giá theo thứ tự #sequence nhằm đảm bảo vừa minh bạch diễn biến giá, vừa bảo vệ danh tính người tham gia.",
+      "Đấu giá trực tuyến là phương thức định giá công bằng nhất cho những món đồ cũ sưu tầm độc bản như máy ảnh phim Pentax cổ điển, máy chơi game handheld retro, đồng hồ cơ Seiko hay phụ kiện archive. Nhưng mô hình đấu giá qua bình luận livestream truyền thống thường thiếu cơ chế bảo vệ dòng tiền và dễ phát sinh 'bom hàng' hoặc quân xanh thổi giá.",
+      "Kiến trúc phòng đấu giá đồ cũ C2C tại Hype2Hand áp dụng xác thực tài khoản trước khi tham gia đặt giá, khóa bước giá tối thiểu hợp lệ theo từng phiên và tự động ghi nhận lịch sử đặt giá theo thứ tự #sequence nhằm đảm bảo vừa minh bạch diễn biến giá, vừa bảo vệ danh tính người tham gia.",
       "Ngay khi phiên đấu giá kết thúc với người thắng hợp lệ, khoản thanh toán không chuyển thẳng tới người bán mà được giữ an toàn trong tài khoản ký quỹ (Escrow) của nền tảng.",
       "Người thắng phiên có trọn vẹn 48 giờ kể từ lúc nhận bưu kiện để đối chiếu thực tế với hồ sơ listing ban đầu. Tiền chỉ được giải ngân khi quá trình đối soát hoàn tất không có khiếu nại hợp lệ.",
     ],
     keyTakeaways: [
       "Mỗi lượt bid được kiểm tra tư cách thành viên và bước giá tối thiểu trên server.",
       "Hiển thị lịch sử bid theo #sequence bảo vệ quyền riêng tư của người sưu tầm.",
-      "Cơ chế ký quỹ Escrow 48 giờ bảo vệ công bằng cho cả Buyer và Seller C2C.",
+      "Cơ chế ký quỹ Escrow 48 giờ bảo vệ công bằng cho cả Buyer và Seller đồ cũ C2C.",
     ],
   },
   {
@@ -150,9 +150,9 @@ const JOURNAL_ARTICLES: readonly JournalArticle[] = [
     issueNumber: "NO. 05",
     category: "Thanh toán số · Fintech VN",
     title:
-      "Thanh Toán Số Việt Nam Trong Thương Mại Sưu Tầm: VietQR, MoMo, VNPay & BNPL",
+      "Thanh Toán VietQR & COD Trong Thương Mại Đồ Cũ: Tối Ưu B2C & Ký Quỹ C2C",
     excerpt:
-      "Hạ tầng thanh toán nội địa giúp tối ưu chuyển đổi B2C tức thì và kiểm soát rủi ro dòng tiền ký quỹ C2C.",
+      "Hạ tầng thanh toán nội địa giúp xác nhận đơn Blindbox B2C tức thì trong cửa sổ 30 phút và kiểm soát rủi ro dòng tiền ký quỹ C2C.",
     author: "Hải Đăng · Fintech & E-Commerce",
     readTime: "6 phút đọc",
     publishedAt: "Tháng 03, 2026",
@@ -160,15 +160,15 @@ const JOURNAL_ARTICLES: readonly JournalArticle[] = [
     initialViews: 1610,
     initialLikes: 209,
     paragraphs: [
-      "Trong bối cảnh thương mại điện tử Việt Nam tăng trưởng nhanh, thanh toán số đóng vai trò cầu nối quyết định giữa ý định sưu tầm và giao dịch thành công. Với các đợt phát hành Blindbox giới hạn chỉ giữ tồn kho trong 30 phút, tốc độ xác nhận thanh toán là yếu tố sống còn.",
-      "VietQR (Napas 24/7) cho phép người mua quét mã chuyển khoản liên ngân hàng với thông tin đối soát tự động theo mã đơn hàng, gần như loại bỏ sai sót nhập tay. Trong khi đó, ví điện tử MoMo và cổng VNPay mang lại trải nghiệm một chạm quen thuộc cho tệp khách hàng trẻ Gen Z và Millennials.",
-      "Đối với các vật phẩm giá trị cao ở phân khúc Sneaker Archive hoặc phiên đấu giá di sản, giải pháp Trả góp 0% / Mua trước trả sau (BNPL) giúp người sưu tầm phân bổ dòng tiền linh hoạt mà người bán vẫn được bảo đảm thanh toán đủ qua quỹ ký quỹ.",
-      "Kết hợp linh hoạt giữa thanh toán số tức thì cho đơn B2C, Escrow cho đấu giá C2C và tùy chọn COD có giới hạn mức trần cho phép Hype2Hand phục vụ đa dạng thói quen chi tiêu tại Việt Nam nhưng vẫn giữ kỷ luật an toàn tài chính.",
+      "Trong thương mại sưu tầm và đồ cũ tuyển chọn tại Việt Nam, tốc độ đối soát thanh toán quyết định trải nghiệm giữ hàng. Với các hộp Blindbox đồ cũ tái chế số lượng giới hạn chỉ giữ chỗ tồn kho trong 30 phút, người mua cần quy trình checkout gọn nhẹ nhưng chính xác tuyệt đối.",
+      "VietQR chuyển khoản liên ngân hàng cho phép người mua quét mã thanh toán với nội dung đối soát tự động theo mã đơn hàng, kích hoạt ngay trạng thái đã thanh toán để mở hộp và nhận thẻ sưu tầm Lucky 64 trên hệ thống.",
+      "Song song đó, tùy chọn Thanh toán khi nhận hàng (COD) mang lại sự an tâm quen thuộc cho người mua mới trải nghiệm sàn đồ cũ B2C lần đầu, trong khi các giao dịch đấu giá đồ cũ C2C giá trị cao được bảo vệ bởi cơ chế tạm giữ dòng tiền Escrow 48 giờ.",
+      "Kết hợp linh hoạt giữa VietQR tức thì, COD có kiểm soát cho B2C và Escrow cho đấu giá C2C giúp Hype2Hand phục vụ đa dạng thói quen chi tiêu tại Việt Nam nhưng vẫn giữ kỷ luật an toàn tài chính.",
     ],
     keyTakeaways: [
-      "VietQR & Ví điện tử MoMo/VNPay xác nhận tức thì trong cửa sổ giữ tồn kho 30 phút.",
-      "BNPL hỗ trợ tiếp cận các vật phẩm sưu tầm giá trị cao mà không gián đoạn dòng tiền.",
-      "Thanh toán số tích hợp Escrow là điều kiện tiên quyết cho giao dịch C2C an toàn.",
+      "VietQR xác nhận tức thì trong cửa sổ giữ tồn kho 30 phút và cấp thẻ sưu tầm ngay sau thanh toán.",
+      "Tùy chọn COD minh bạch trên kênh Blindbox B2C phù hợp thói quen mua sắm nội địa.",
+      "Cơ chế Escrow bảo vệ dòng tiền cho giao dịch đấu giá đồ cũ C2C giá trị cao.",
     ],
   },
 ];
@@ -195,11 +195,11 @@ interface PolicyTabMeta {
 const POLICY_TABS: readonly PolicyTabMeta[] = [
   {
     key: "inspection",
-    shortLabel: "Kiểm định 7 bước",
-    eyebrow: "BẢO CHỨNG CHÍNH HÃNG",
-    title: "Quy trình Kiểm định 7 bước & Bảo mật Giao dịch",
+    shortLabel: "Kiểm định & Khử khuẩn",
+    eyebrow: "BẢO CHỨNG CHẤT LƯỢNG",
+    title: "Quy trình Kiểm định 7 bước, Khử khuẩn & Bảo mật Giao dịch",
     subtitle:
-      "Áp dụng đồng bộ cho Sneakers, Streetwear, Blindbox nguyên seal và các lô đấu giá C2C trước khi bàn giao.",
+      "Áp dụng đồng bộ cho Blindbox đồ cũ tuyển chọn & tái chế B2C (HYPE2HAND RE-LOVED BLIND BOX) và các lô đấu giá đồ cũ C2C trước khi bàn giao.",
   },
   {
     key: "privacy",
@@ -215,7 +215,7 @@ const POLICY_TABS: readonly PolicyTabMeta[] = [
     eyebrow: "MINH BẠCH B2C & C2C",
     title: "Chính sách Đổi trả & Hoàn tiền",
     subtitle:
-      "Phân tách rõ quyền lợi và điều kiện áp dụng giữa Blindbox B2C nguyên seal và vật phẩm Đấu giá C2C.",
+      "Phân tách rõ quyền lợi và điều kiện áp dụng giữa Blindbox đồ cũ tuyển chọn & tái chế B2C và Đấu giá đồ cũ C2C.",
   },
   {
     key: "disputes",
@@ -230,38 +230,38 @@ const POLICY_TABS: readonly PolicyTabMeta[] = [
 const INSPECTION_STEPS = [
   {
     step: "01",
-    tag: "Hồ sơ & Tiền kiểm",
-    title: "Đối chiếu hồ sơ listing & khai báo tình trạng",
+    tag: "Thu mua & Tiền kiểm",
+    title: "Tuyển chọn đồ cũ & đối chiếu hồ sơ tình trạng",
     detail:
-      "Moderator rà soát tên vật phẩm, danh mục, condition_code, phụ kiện đi kèm (included_items) và defects_disclosure trước khi mở bán hoặc mở phiên đấu giá.",
+      "Đội ngũ tuyển chọn đánh giá nguồn gốc đồ cũ/tái chế B2C và Moderator rà soát condition_code, included_items, defects_disclosure của listing C2C trước khi lên sàn.",
   },
   {
     step: "02",
-    tag: "Bao bì & Seal",
-    title: "Kiểm tra nguyên vẹn hộp ngoài & niêm phong",
+    tag: "Vệ sinh & Khử khuẩn",
+    title: "Làm sạch chuyên sâu & khử khuẩn UV-C 99.9%",
     detail:
-      "Blindbox B2C được xác nhận còn nguyên màng co/seal nhà sản xuất; hộp Sneakers kiểm tra mã lô, phông chữ nhãn hộp và dấu hiệu cạy mở.",
+      "Tùy chất liệu (siêu âm kim loại/đồng hồ, giặt enzyme trang phục vintage, lau cồn IPA bo mạch, dưỡng sáp đồ da/denim tái chế) đều được vệ sinh, khử mùi và tiệt trùng UV-C.",
   },
   {
     step: "03",
-    tag: "Soi UV & Vật liệu",
-    title: "Kiểm định vật lý dưới đèn UV 365nm & kính lúp",
+    tag: "Phân hạng & Tái chế",
+    title: "Chấm điểm độ mới & công khai tỷ lệ tái chế",
     detail:
-      "Đối chiếu mực phản quang UV, mật độ chỉ khâu đế trong Sneakers, wash tag / đường may Streetwear và độ sắc nét khuôn đúc Art Toy.",
+      "Mỗi lô Blindbox B2C được phân hạng độ mới (condition_grade 90%–99%) và công khai thông số sanitization, upcycled_ratio trong randomness_disclosure.",
   },
   {
     step: "04",
-    tag: "Phụ kiện & Serial",
-    title: "Xác thực phụ kiện đi kèm & thẻ nhân vật",
+    tag: "Bao bì & Seal",
+    title: "Đóng gói nguyên seal HYPE2HAND RE-LOVED BLIND BOX",
     detail:
-      "Kiểm đếm dây phụ, dustbag, hóa đơn/COA (nếu có) hoặc thẻ sưu tầm để đảm bảo khớp 100% với cam kết trên trang sản phẩm.",
+      "Đồ cũ B2C sau kiểm định được đóng gói lại nguyên seal kèm thẻ Lucky 64; sản phẩm C2C được kiểm tra phụ kiện và niêm phong trước khi giao nhận.",
   },
   {
     step: "05",
     tag: "Khuyết điểm ẩn",
-    title: "Công bố minh bạch các dấu hiệu bảo quản",
+    title: "Công bố minh bạch dấu hiệu thời gian",
     detail:
-      "Mọi vết xước vi mô, ố đế theo thời gian (aging) hoặc móp góc hộp vận chuyển được chụp cận cảnh và cập nhật công khai.",
+      "Mọi vết xước vi mô, patina tự nhiên của đồ cổ điển hoặc dấu hiệu tái chế thủ công đều được chụp cận cảnh và công bố rõ ràng.",
   },
   {
     step: "06",
@@ -275,7 +275,7 @@ const INSPECTION_STEPS = [
     tag: "Bảo mật giao dịch",
     title: "Khóa tồn kho 30 phút (B2C) & Ký quỹ Escrow (C2C)",
     detail:
-      "Đơn Blindbox B2C giữ chỗ tồn kho 30 phút khi thanh toán; giao dịch C2C được tạm giữ tiền 48 giờ sau khi nhận hàng để bảo vệ hai phía.",
+      "Đơn Blindbox đồ cũ B2C giữ chỗ tồn kho 30 phút khi thanh toán VietQR/COD; giao dịch đấu giá đồ cũ C2C được tạm giữ tiền 48 giờ sau khi nhận hàng.",
   },
 ] as const;
 
@@ -507,9 +507,9 @@ export function JournalPageView({
                   Góc Nhìn Văn Hóa Sưu Tầm &amp; Thị Trường Việt Nam
                 </TitleTag>
                 <p className="h2h-section-subtitle">
-                  Chuyên luận chuyên sâu về kiểm định Sneaker, Streetwear Archive,
-                  Blindbox B2C minh bạch, Đấu giá C2C ký quỹ và hạ tầng thanh
-                  toán số tại Việt Nam.
+                  Chuyên luận chuyên sâu về kiểm định &amp; khử khuẩn đồ cũ tuyển chọn,
+                  thời trang tái chế, Blindbox B2C nguyên seal, Đấu giá đồ cũ C2C ký
+                  quỹ và hạ tầng thanh toán số tại Việt Nam.
                 </p>
               </div>
 
@@ -1161,8 +1161,9 @@ export function PoliciesPageView({
                 Kiểm Định 7 Bước &amp; Bộ Chính Sách Nền Tảng
               </TitleTag>
               <p className="h2h-section-subtitle">
-                Khung bảo vệ toàn diện cho người mua Blindbox B2C nguyên seal
-                và các nhà sưu tầm giao dịch C2C tại Việt Nam.
+                Khung kiểm định, khử khuẩn và bảo vệ toàn diện cho người mua Blindbox
+                đồ cũ tuyển chọn &amp; tái chế B2C và các nhà sưu tầm Đấu giá đồ cũ C2C
+                tại Việt Nam.
               </p>
             </div>
 
@@ -1390,13 +1391,13 @@ export function PoliciesPageView({
                 }}
               >
                 <span className="h2h-badge h2h-badge-live">
-                  Kênh B2C · Blindbox Nguyên Seal
+                  Kênh B2C · Blindbox Đồ Cũ &amp; Tái Chế
                 </span>
                 <h3
                   className="h2h-serif"
                   style={{ margin: 0, fontSize: "20px" }}
                 >
-                  Quy định Đổi mới &amp; Miễn trừ Bóc Seal
+                  Quy định Đổi mới &amp; Cam kết Độ mới Hộp Nguyên Seal
                 </h3>
                 <ul
                   style={{
@@ -1410,20 +1411,21 @@ export function PoliciesPageView({
                   }}
                 >
                   <li>
-                    <strong>Hỗ trợ đổi mới 1-1:</strong> Áp dụng khi hộp còn
-                    nguyên seal nhà sản xuất nhưng bị móp vỡ nghiêm trọng hoặc
-                    giao nhầm series (yêu cầu video unbox liên tục từ lúc mở
-                    thùng carton).
+                    <strong>Hỗ trợ đổi mới 1-1:</strong> Áp dụng khi hộp{" "}
+                    <code>HYPE2HAND RE-LOVED BLIND BOX</code> còn nguyên seal nhưng bị
+                    móp vỡ nghiêm trọng hoặc giao sai danh mục (yêu cầu video unbox
+                    liên tục từ lúc mở thùng carton).
                   </li>
                   <li>
-                    <strong>Lỗi sản xuất bên trong hộp:</strong> Hỗ trợ đối
-                    soát phụ kiện thiếu/gãy do nhà sản xuất trong vòng 48 giờ kể
-                    từ khi nhận kiện.
+                    <strong>Cam kết kiểm định &amp; vệ sinh:</strong> Hoàn tiền hoặc đổi
+                    hộp nếu vật phẩm bên trong sai lệch rõ rệt so với phân hạng{" "}
+                    <code>condition_grade</code> hoặc chưa đạt chuẩn khử khuẩn{" "}
+                    <code>sanitization</code> trong vòng 48 giờ kể từ khi nhận kiện.
                   </li>
                   <li>
-                    <strong>Không áp dụng hoàn trả:</strong> Với hộp Blindbox đã
-                    bóc seal chỉ vì lý do nhân vật mở ra không trúng mẫu Secret
-                    mong muốn.
+                    <strong>Không áp dụng hoàn trả:</strong> Với hộp Blindbox đã bóc
+                    seal chỉ vì lý do món đồ cũ/tái chế hoặc thẻ sưu tầm Lucky 64 mở ra
+                    không đúng mẫu mong muốn.
                   </li>
                 </ul>
               </div>
@@ -1447,7 +1449,7 @@ export function PoliciesPageView({
                     borderColor: "rgba(182, 152, 115, 0.55)",
                   }}
                 >
-                  Kênh C2C · Auction &amp; Pre-Loved
+                  Kênh C2C · Đấu giá Đồ Cũ &amp; Pre-Loved
                 </span>
                 <h3
                   className="h2h-serif"

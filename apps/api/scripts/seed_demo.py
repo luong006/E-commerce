@@ -26,13 +26,260 @@ from app.db.models.identity import SellerProfile, User
 from app.db.session import get_engine
 
 
-def upsert_category(db: Session, name: str, slug: str) -> Category:
+LEGACY_CATEGORY_SLUGS = (
+    "toys-art",
+    "fashion-accessories",
+    "anime-characters",
+    "gaming-tech",
+    "home-decor",
+    "pets",
+    "food-drinks",
+    "nature-animals",
+    "travel-culture",
+    "souvenir-luck",
+)
+
+# 10 pre-loved & upcycled categories, each with 10 distinct blindbox products (100 total).
+CATALOG_DATA: list[dict[str, object]] = [
+    {
+        "slug": "trang-suc-tai-che",
+        "name": "Trang sức cũ & Tái chế",
+        "series_name": "Kim Loại Tái Sinh",
+        "sanitization": "Làm sạch bể siêu âm, đánh bóng cơ học & khử khuẩn UV-C 99.9%",
+        "source_origin": "Trang sức bạc cũ, mảnh đồng hồ hỏng và thủy tinh biển thu gom tại xưởng thủ công Sài Gòn",
+        "upcycled_ratio": "92% kim loại & đá cũ tái chế",
+        "base_price": 179000,
+        "items": [
+            ("nhan-bac-925-tai-che-sai-gon", "Nhẫn Bạc 925 Tái Chế Sài Gòn"),
+            ("day-chuyen-mat-dong-ho-co", "Dây Chuyền Mặt Đồng Hồ Cơ Hỏng"),
+            ("khuyen-tai-thuy-tinh-bien", "Khuyên Tai Thủy Tinh Biển Mài Mòn"),
+            ("vong-tay-xich-xe-dap", "Vòng Tay Xích Xe Đạp Mạ Titan"),
+            ("ghim-cai-dong-thau-90s", "Ghim Cài Áo Đồng Thau Thập Niên 90"),
+            ("mat-day-gom-kintsugi", "Mặt Dây Chuyền Mảnh Gốm Vỡ Kintsugi"),
+            ("lac-tay-hat-go-soi", "Lắc Tay Hạt Gỗ Sồi Tái Sinh"),
+            ("nhan-thia-bac-khac-tay", "Nhẫn Thìa Bạc Cổ Khắc Tay"),
+            ("vong-co-ngoc-trai-vintage", "Vòng Cổ Ngọc Trai Vintage Sưu Tầm"),
+            ("set-khuyen-nhan-nhom-tai-che", "Set Khuyên & Nhẫn Nhôm Tái Chế Tối Giản"),
+        ],
+    },
+    {
+        "slug": "do-choi-retro",
+        "name": "Đồ chơi cũ & Mô hình Retro",
+        "series_name": "Ký Ức Tuổi Thơ 90s",
+        "sanitization": "Rửa dung dịch trung tính an toàn, sấy khô & khử khuẩn UV-C từng chi tiết",
+        "source_origin": "Đồ chơi sắt die-cast, figure và gạch xếp hình secondhand từ cộng đồng sưu tầm Nhật - Việt",
+        "upcycled_ratio": "95% đồ chơi & mô hình tuyển chọn lại",
+        "base_price": 159000,
+        "items": [
+            ("xe-sat-diecast-90s", "Hộp Xe Sắt Die-Cast Thập Niên 90"),
+            ("robot-bien-hinh-2hand", "Mô Hình Robot Biến Hình Secondhand"),
+            ("bup-be-vinyl-co", "Búp Bê Sứ & Nhựa Vinyl Cổ Tuyển Chọn"),
+            ("gach-xep-hinh-tai-sinh", "Hộp Lego & Gạch Xếp Hình Đã Vệ Sinh"),
+            ("mo-hinh-anime-2hand", "Mô Hình Nhân Vật Anime Cũ Không Hộp"),
+            ("con-quay-go-dan-gian", "Con Quay Gỗ & Đồ Chơi Dân Gian Xưa"),
+            ("tau-hoa-mini-chay-cot", "Tàu Hỏa Mini Chạy Cót Sắt Tây"),
+            ("mo-hinh-khung-long-vintage", "Mô Hình Khủng Long Nhựa Đặc Vintage"),
+            ("co-vua-go-soi-cu", "Bộ Cờ Vua Gỗ Sồi Cũ Đánh Bóng Lại"),
+            ("capsule-gashapon-nhat-cu", "Hộp Capsule Gashapon Nhật Đời Đầu"),
+        ],
+    },
+    {
+        "slug": "thoi-trang-vintage",
+        "name": "Thời trang Vintage & Streetwear 2Hand",
+        "series_name": "Tủ Đồ 2Hand Tuyển Chọn",
+        "sanitization": "Giặt enzyme sinh học, hấp hơi nước 120°C & khử mùi ozone khép kín",
+        "source_origin": "Áo thun band nhạc, flannel và streetwear secondhand kiểm định từng đường may",
+        "upcycled_ratio": "100% trang phục 2Hand tuyển chọn",
+        "base_price": 199000,
+        "items": [
+            ("ao-thun-band-nhac-90s", "Hộp Áo Thun Graphic Band Nhạc 90s"),
+            ("so-mi-flannel-caro-2hand", "Áo Sơ Mi Flannel Kẻ Caro Mỹ Cũ"),
+            ("ao-khoac-gio-track-retro", "Áo Khoác Gió Track Jacket Retro"),
+            ("quan-jean-dang-suong-2hand", "Quần Jean Levi's Cũ Tuyển Dáng Suông"),
+            ("khan-lua-bandana-nhat", "Khăn Lụa Bandana Nhật Bản Vintage"),
+            ("mu-luoi-trai-workwear-cu", "Mũ Lưỡi Trai Workwear Thêu Cổ"),
+            ("ao-len-cardigan-80s", "Áo Len Cardigan Dệt Kim Thập Niên 80"),
+            ("hoodie-streetwear-wash-2hand", "Áo Hoodie Streetwear Wash Bạc Tự Nhiên"),
+            ("ao-polo-the-thao-vintage", "Áo Polo Thể Thao Cổ Điển Tuyển Chọn"),
+            ("set-day-lung-da-bo-2hand", "Set Tất & Dây Lưng Da Bò Secondhand"),
+        ],
+    },
+    {
+        "slug": "tui-denim-da-tai-che",
+        "name": "Túi & Phụ kiện Denim / Da tái chế",
+        "series_name": "Denim & Da Tái Sinh",
+        "sanitization": "Giặt tẩy hữu cơ, dưỡng sáp ong tự nhiên & khử khuẩn UV-C nội thất túi",
+        "source_origin": "Quần jean thải loại, bạt xe tải cũ và vụn da thuộc tái thiết kế thủ công",
+        "upcycled_ratio": "90% denim, bạt & da vụn tái chế",
+        "base_price": 219000,
+        "items": [
+            ("tui-tote-ghep-denim", "Túi Tote May Ghép Vải Jean Cũ"),
+            ("vi-gap-da-bo-tai-che", "Ví Gập Da Bò Thật Tái Chế Thủ Công"),
+            ("tui-deo-cheo-bat-tai-che", "Túi Đeo Chéo Messenger Bạt Xe Tải Cũ"),
+            ("balo-mini-patchwork-denim", "Balo Mini Patchwork Denim Xanh Chàm"),
+            ("tui-binh-nuoc-ong-jean", "Túi Đựng Bình Nước Từ Ống Quần Jean"),
+            ("bao-da-dung-the-tai-che", "Bao Da Đựng Thẻ Tái Chế Vụn Da Xưởng"),
+            ("tui-bao-tu-vai-du-cu", "Túi Bao Tử Vải Dù Quân Đội Cũ"),
+            ("day-may-anh-da-tai-che", "Dây Đeo Máy Ảnh Bện Da & Dây Thừng Cũ"),
+            ("tui-clutch-tho-cam-denim", "Túi Clutch Vải Thổ Cẩm Phối Denim Cũ"),
+            ("moc-khoa-charm-da-tai-sinh", "Móc Khóa Charm Da Dập Nổi Tái Sinh"),
+        ],
+    },
+    {
+        "slug": "dong-ho-kinh-mat",
+        "name": "Đồng hồ, Kính mắt & Phụ kiện cổ",
+        "series_name": "Thời Gian Cổ Điển",
+        "sanitization": "Vệ sinh vỏ thép bằng sóng siêu âm, thay pin/gioăng mới & khử khuẩn UV-C",
+        "source_origin": "Đồng hồ quartz/cơ cổ và gọng kính vintage thu mua có kiểm định vận hành",
+        "upcycled_ratio": "88% linh kiện nguyên bản phục chế",
+        "base_price": 249000,
+        "items": [
+            ("dong-ho-casio-vintage", "Đồng Hồ Điện Tử Casio Vintage Phục Chế"),
+            ("dong-ho-kim-mat-vuong", "Đồng Hồ Kim Mặt Vuông Dây Da Cũ"),
+            ("kinh-ram-gong-doi-moi-90s", "Kính Râm Gọng Đồi Mồi Thập Niên 90"),
+            ("kinh-gong-kim-loai-nhat", "Kính Gọng Kim Loại Mảnh Retro Nhật"),
+            ("dong-ho-qua-quyt-vo-dong", "Đồng Hồ Quả Quýt Bỏ Túi Vỏ Đồng Cũ"),
+            ("day-dong-ho-canvas-tai-che", "Dây Đồng Hồ Da & Vải Canvas Tái Chế"),
+            ("kep-ca-vat-mang-set-co", "Kẹp Cà Vạt & Khuy Măng Sét Cổ Điển"),
+            ("hop-dung-kinh-da-vintage", "Hộp Đựng Kính Da Bò Cũ Lót Nhung"),
+            ("kinh-gong-trong-y2k-2hand", "Kính Bảo Hộ Gọng Trong Phong Cách Y2K"),
+            ("dong-ho-mini-may-nhat-cu", "Đồng Hồ Treo Tường Mini Máy Nhật Cũ"),
+        ],
+    },
+    {
+        "slug": "cong-nghe-retro",
+        "name": "Công nghệ & Máy game Retro cũ",
+        "series_name": "Mạch Điện Thập Niên 90",
+        "sanitization": "Tháo vệ sinh bo mạch bằng cồn IPA, thay đệm cao su & khử khuẩn vỏ nhựa UV-C",
+        "source_origin": "Băng game, máy nghe nhạc và phụ kiện công nghệ retro đã qua kiểm tra mạch",
+        "upcycled_ratio": "85% thiết bị & linh kiện phục hồi",
+        "base_price": 239000,
+        "items": [
+            ("bang-game-handheld-retro", "Băng Game Handheld 8-bit/16-bit Cũ"),
+            ("may-nghe-nhac-retro-test", "Máy Nghe Nhạc MP3 & Walkman Cũ Đã Test"),
+            ("may-anh-film-pns-cu", "Máy Ảnh Film Point-and-Shoot Cũ Tuyển"),
+            ("may-tinh-bo-tui-vintage", "Máy Tính Bỏ Túi Khoa Học Vintage Nhật"),
+            ("tai-nghe-retro-foam-cam", "Tai Nghe Chụp Tai Foam Cam Thập Niên 90"),
+            ("ong-kinh-mf-ngam-co", "Ống Kính MF Ngàm Cổ & Filter Kính Cũ"),
+            ("tay-cam-game-retro-cu", "Tay Cầm Game Cổng Cổ Sưu Tầm"),
+            ("den-flash-co-vintage", "Đèn Flash Máy Ảnh Cơ Cổ Đã Kiểm Định"),
+            ("phim-chuot-retro-phuc-hoi", "Chuột Bi Lăn & Phím Cơ Cổ Phục Hồi"),
+            ("hop-phu-kien-pda-retro", "Hộp Linh Kiện & Bút Chạm PDA Retro"),
+        ],
+    },
+    {
+        "slug": "gom-su-decor",
+        "name": "Gốm sứ & Decor tái chế",
+        "series_name": "Gốm Cũ & Không Gian Xanh",
+        "sanitization": "Ngâm rửa dung dịch khoáng an toàn, tiệt trùng nhiệt & phủ bảo vệ bề mặt",
+        "source_origin": "Gốm Nhật secondhand, gốm Biên Hòa xưa và chai thủy tinh tái chế thủ công",
+        "upcycled_ratio": "94% gốm cũ & thủy tinh tái sinh",
+        "base_price": 169000,
+        "items": [
+            ("coc-gom-nhat-men-hoa-bien", "Cốc Gốm Nhật Men Hỏa Biến Tuyển Chọn"),
+            ("lo-hoa-chai-thuy-tinh-tai-che", "Lọ Hoa Thủy Tinh Chai Rượu Tái Chế"),
+            ("dia-su-bien-hoa-xua", "Đĩa Sứ Vẽ Tay Biên Hòa & Lái Thiêu Xưa"),
+            ("nen-thom-ly-gom-tai-sinh", "Nến Thơm Đổ Trong Ly Gốm Vỡ Kintsugi"),
+            ("den-ngu-ong-dong-go-cu", "Đèn Ngủ Bàn Làm Từ Ống Đồng & Gỗ Cũ"),
+            ("tuong-gom-mini-nhat-cu", "Tượng Gốm Mini Động Vật Nhật Secondhand"),
+            ("khay-go-thong-pallet", "Khay Đựng Trang Sức Gỗ Thông Pallet"),
+            ("chuong-gio-manh-su-tai-che", "Chuông Gió Vỏ Sò & Mảnh Sứ Tái Chế"),
+            ("chau-cay-dat-nung-tai-che", "Chậu Cây Mini Đất Nung Cũ Sơn Phủ"),
+            ("khung-anh-go-cu-vintage", "Khung Ảnh Gỗ Gụ Cũ Chạm Khắc Nhẹ"),
+        ],
+    },
+    {
+        "slug": "sach-bang-dia-cu",
+        "name": "Sách cũ, Cassette & Văn hóa phẩm",
+        "series_name": "Lưu Trữ Thanh Âm & Chữ Nghĩa",
+        "sanitization": "Hút ẩm chuyên dụng, lau đầu từ/mặt đĩa & xử lý chống nấm mốc bằng UV-C",
+        "source_origin": "Sách cũ trước 2005, băng cassette và đĩa nhạc tuyển từ các tiệm sách lâu đời",
+        "upcycled_ratio": "96% ấn phẩm & băng đĩa lưu trữ lại",
+        "base_price": 139000,
+        "items": [
+            ("bang-cassette-nhac-90s", "Băng Cassette Nhạc Pop/Rock Thập Niên 90"),
+            ("dia-cd-nhac-trinh-cu", "Đĩa CD Nhạc Trịnh & Ballad Quốc Tế Cũ"),
+            ("sach-van-hoc-cu-suu-tam", "Sách Văn Học Bìa Cũ In Trước Năm 2005"),
+            ("truyen-tranh-manga-doi-dau", "Truyện Tranh Manga Cũ Bản In Đời Đầu"),
+            ("buu-thiep-tem-thu-co", "Bộ Bưu Thiếp & Tem Thư Thế Giới Cổ"),
+            ("tap-chi-kien-truc-vintage", "Tạp Chí Thời Trang & Kiến Trúc Vintage"),
+            ("dia-than-vinyl-7inch-cu", "Đĩa Than Vinyl 7-Inch Chọn Lọc"),
+            ("dia-phim-kinh-dien-cu", "Băng Đĩa VCD/DVD Phim Kinh Điển Cũ"),
+            ("so-tay-giay-tai-che", "Sổ Tay Giấy Dó Tái Chế Đóng Chỉ Thủ Công"),
+            ("poster-ve-phim-vintage", "Poster & Vé Xem Phim Giấy Cũ Ép Plastic"),
+        ],
+    },
+    {
+        "slug": "phu-kien-thu-cung-xanh",
+        "name": "Phụ kiện Thú cưng tái chế xanh",
+        "series_name": "Boss Xanh Bền Vững",
+        "sanitization": "Giặt nước sôi sinh học không hóa chất tạo mùi, sấy diệt khuẩn an toàn cho thú cưng",
+        "source_origin": "Vải denim thừa, cotton xưởng may và dây leo núi hết hạn leo được kiểm lực lại",
+        "upcycled_ratio": "95% vải vụn & phụ liệu tái chế an toàn",
+        "base_price": 129000,
+        "items": [
+            ("vong-co-thu-cung-denim", "Vòng Cổ Chó Mèo Vải Denim Tái Chế"),
+            ("do-choi-day-thung-cotton", "Đồ Chơi Dây Thừng Bện Vải Cotton Thừa"),
+            ("chuot-vai-ni-cho-meo", "Chuột Nhồi Bông Vải Nỉ Tái Chế Cho Mèo"),
+            ("bat-an-gom-tai-che-pet", "Bát Ăn Gốm Sứ Cũ Dành Riêng Cho Thú Cưng"),
+            ("ao-yem-bandana-so-mi-cu", "Áo Yếm Bandana Cho Cún Từ Sơ Mi Cũ"),
+            ("tham-nam-chap-va-len-da", "Thảm Nằm Chắp Vá Vải Len Dạ Tái Sinh"),
+            ("day-dat-cho-day-leo-nui", "Dây Dắt Chó Bện Dây Leo Núi Đã Kiểm Lực"),
+            ("tui-phu-kien-dat-cho-xanh", "Túi Nhặt Phân Vải Dù Tái Chế Kèm Móc"),
+            ("nha-leu-vai-bat-cho-meo", "Nhà Lều Mini Vải Bạt Cũ Cho Mèo Con"),
+            ("bong-len-ni-thu-cung", "Bóng Len Nỉ Tự Nhiên Tái Chế Khử Khuẩn"),
+        ],
+    },
+    {
+        "slug": "ky-vat-qua-tai-sinh",
+        "name": "Hộp Kỷ vật, Phong thủy & Quà tái sinh",
+        "series_name": "Kỷ Vật & Năng Lượng Tái Sinh",
+        "sanitization": "Làm sạch bằng nước muối khoáng/hơi ấm, đánh bóng sáp tự nhiên & khử khuẩn UV-C",
+        "source_origin": "Vật phẩm phong thủy thanh tẩy lại, đồng xu cổ và hộp kỷ niệm sưu tầm",
+        "upcycled_ratio": "90% vật phẩm sưu tầm & chất liệu tái sinh",
+        "base_price": 189000,
+        "items": [
+            ("da-thach-anh-go-tram-tai-che", "Hộp Đá Thạch Anh Vụn & Gỗ Trầm Tái Chế"),
+            ("bua-binh-an-dong-xu-co", "Bùa Bình An Gấm Thêu & Đồng Xu Cổ"),
+            ("qua-cau-thuy-tinh-tai-che", "Quả Cầu Thủy Tinh Tái Chế Chạm Khắc Nhẹ"),
+            ("linh-vat-dong-duc-lai", "Tượng Tỳ Hưu & Linh Vật Đồng Đúc Lại"),
+            ("chuoi-hat-da-thanh-tay", "Chuỗi Hạt Đá Tự Nhiên Cũ Thanh Tẩy Năng Lượng"),
+            ("hop-thiec-ky-vat-sai-gon", "Hộp Thiếc Đựng Kỷ Vật Họa Tiết Sài Gòn Xưa"),
+            ("lu-xong-tram-gom-cu", "Lư Xông Trầm Gốm Cũ Đánh Bóng Thủ Công"),
+            ("the-bai-go-may-man-tai-sinh", "Thẻ Bài Gỗ Khắc Chúc May Mắn Tái Sinh"),
+            ("chuong-dong-mini-phong-thuy", "Chuông Đồng Mini Phong Thủy Đã Vệ Sinh"),
+            ("hop-qua-ky-uc-3-mon-tai-che", "Hộp Quà Ký Ức Tổng Hợp 3 Món Tái Chế"),
+        ],
+    },
+]
+
+
+def _condition_grade_label(condition_pct: int) -> str:
+    if condition_pct >= 94:
+        return "Grade S - Gần như mới"
+    if condition_pct >= 90:
+        return "Grade A - Tuyển chọn"
+    return "Grade B+ - Vintage nguyên bản"
+
+
+def upsert_category(db: Session, name: str, slug: str, is_active: bool = True) -> tuple[Category, bool]:
     category = db.execute(select(Category).where(Category.slug == slug)).scalar_one_or_none()
     if category is None:
-        category = Category(name=name, slug=slug, is_active=True)
+        category = Category(name=name, slug=slug, is_active=is_active)
         db.add(category)
         db.flush()
-    return category
+        return category, True
+
+    changed = False
+    if category.name != name:
+        category.name = name
+        changed = True
+    if category.is_active != is_active:
+        category.is_active = is_active
+        changed = True
+    if changed:
+        db.flush()
+    return category, changed
 
 
 def upsert_brand(db: Session, name: str, slug: str) -> Brand:
@@ -40,6 +287,12 @@ def upsert_brand(db: Session, name: str, slug: str) -> Brand:
     if brand is None:
         brand = Brand(name=name, slug=slug, is_active=True)
         db.add(brand)
+        db.flush()
+        return brand
+
+    if brand.name != name or not brand.is_active:
+        brand.name = name
+        brand.is_active = True
         db.flush()
     return brand
 
@@ -53,50 +306,75 @@ def upsert_user(db: Session, email: str, display_name: str) -> User:
     return user
 
 
+def _archive_legacy_demo_items(db: Session) -> int:
+    """Safely archive legacy generic demo items without deleting FK-referenced rows."""
+    changes = 0
+    for legacy_slug in LEGACY_CATEGORY_SLUGS:
+        legacy_cat = db.execute(select(Category).where(Category.slug == legacy_slug)).scalar_one_or_none()
+        if legacy_cat is not None and legacy_cat.is_active:
+            legacy_cat.is_active = False
+            changes += 1
+
+    legacy_skus = [f"H2H-{n:03d}-{((n - 1) % 4) + 1}" for n in range(1, 101)]
+    legacy_products = db.execute(
+        select(BlindboxProduct)
+        .join(BlindboxSku, BlindboxSku.product_id == BlindboxProduct.id)
+        .where(BlindboxSku.sku_code.in_(legacy_skus), BlindboxProduct.status == "active")
+    ).scalars().all()
+    for prod in legacy_products:
+        prod.status = "archived"
+        changes += 1
+
+    if changes:
+        db.flush()
+    return changes
+
+
 def seed_blindboxes(db: Session) -> int:
-    brand = upsert_brand(db, "Hype2Hand Originals", "hype2hand-originals")
-
-    categories = {
-        "Đồ chơi & nghệ thuật": ("toys-art", "Toys & Art"),
-        "Thời trang & phụ kiện": ("fashion-accessories", "Fashion"),
-        "Nhân vật & anime": ("anime-characters", "Anime"),
-        "Game & công nghệ": ("gaming-tech", "Gaming"),
-        "Nội thất & decor": ("home-decor", "Decor"),
-        "Thú cưng": ("pets", "Pets"),
-        "Ẩm thực & đồ uống": ("food-drinks", "Food & Drink"),
-        "Thiên nhiên & động vật": ("nature-animals", "Nature"),
-        "Du lịch & văn hóa": ("travel-culture", "Travel"),
-        "Kỉ niệm & phong thủy": ("souvenir-luck", "Lucky Souvenir"),
-    }
-
-    category_objects = {}
-    for name, (slug, series_prefix) in categories.items():
-        category_objects[name] = upsert_category(db, name, slug)
-
-    count = 0
-    series_names = {
-        "Đồ chơi & nghệ thuật": ["Mini Museum", "Paper World", "Clay Friends", "Little Creators", "Pop Sculpture", "Dream Studio", "Color Lab", "Happy Workshop", "Tiny Gallery", "Art After School"],
-        "Thời trang & phụ kiện": ["Street Charm", "Pastel Closet", "Sneaker Story", "Silk Moment", "Capsule Style", "Urban Pearl", "Denim Diary", "Weekend Muse", "Soft Power", "Gem Collection"],
-        "Nhân vật & anime": ["Hero Academy", "Moon Heroes", "Pixel Spirit", "Starlight Squad", "Magical Desk", "Ninja Journey", "Robot Rangers", "Cosmic Anime", "Forest Guardians", "Dream Character"],
-        "Game & công nghệ": ["Pixel Quest", "Arcade Box", "Cyber Pet", "Retro Console", "Lucky Gamer", "Future Gadget", "Cloud Adventure", "Digital Companion", "Boss Fight", "Achievement Club"],
-        "Nội thất & decor": ["Cozy Corner", "Mini Interior", "A Little Calm", "Green Room", "Soft Light", "Tea House", "Moon Desk", "Garden Shelf", "Nordic Nook", "Dream Apartment"],
-        "Thú cưng": ["Pet Café", "Fluffy Friend", "Cat Naptime", "Puppy Day", "Tiny Zoo", "Animal Hug", "Paw Studio", "Kitten Garden", "Good Doggy", "Pet Parade"],
-        "Ẩm thực & đồ uống": ["Sweet Market", "Tea Time", "Bánh Ngọt", "Coffee Corner", "Fruit Picnic", "Night Snack", "Bakery Club", "Soda Pop", "Brunch Table", "Dessert Garden"],
-        "Thiên nhiên & động vật": ["Wild Meadow", "Ocean Friends", "Forest Tale", "Butterfly Garden", "Little Safari", "Bird Song", "Mountain Air", "Coral World", "Dinosaur Discovery", "Bloom & Leaf"],
-        "Du lịch & văn hóa": ["Vietnam Memory", "Weekend Railway", "World Corner", "Temple Lantern", "Seaside Trip", "Old Town", "Passport Dreams", "City Walk", "Festival Story", "Night Market"],
-        "Kỉ niệm & phong thủy": ["Lucky Charm", "Tài Lộc", "Good Fortune", "Zen Moment", "Prosperity Box", "Wish Crystal", "Golden Hour", "Guardian Charm", "Happy Energy", "May Mắn Mỗi Ngày"],
-    }
+    """Idempotently seed 10 pre-loved/upcycled categories x 10 blindbox products = 100 items."""
+    count = _archive_legacy_demo_items(db)
+    brand = upsert_brand(db, "Hype2Hand ReLoved", "hype2hand-originals")
 
     product_number = 0
-    for category_name, series_list in series_names.items():
-        category = category_objects[category_name]
-        for local_index, series_name in enumerate(series_list, start=1):
+    for cat_idx, cat_spec in enumerate(CATALOG_DATA, start=1):
+        cat_slug = str(cat_spec["slug"])
+        cat_name = str(cat_spec["name"])
+        series_name = str(cat_spec["series_name"])
+        sanitization = str(cat_spec["sanitization"])
+        source_origin = str(cat_spec["source_origin"])
+        upcycled_ratio = str(cat_spec["upcycled_ratio"])
+        base_price = int(cat_spec["base_price"])
+        items: list[tuple[str, str]] = cat_spec["items"]  # type: ignore[assignment]
+
+        category, cat_changed = upsert_category(db, cat_name, cat_slug, is_active=True)
+        if cat_changed:
+            count += 1
+
+        for item_idx, (item_slug, title) in enumerate(items, start=1):
             product_number += 1
-            edition = ((product_number - 1) % 4) + 1
-            title = f"{series_name} Blindbox Vol. {edition}"
-            slug = f"{series_name.lower().replace(' ', '-').replace('&', 'and').replace('/', '-')}-vol-{edition}-{product_number:03d}"
-            price_minor = 149000 + ((product_number * 13700) % 6) * 10000
-            stock = 8 + (product_number % 13)
+            condition_pct = 85 + ((cat_idx * 3 + item_idx * 5) % 14)  # 85% - 98%
+            grade_label = _condition_grade_label(condition_pct)
+            slug = f"{cat_slug}-{item_slug}-{product_number:03d}"
+            price_minor = base_price + ((item_idx - 1) % 5) * 15000
+            stock = 6 + ((product_number + cat_idx) % 10)
+            sku_code = f"H2H-REL-{product_number:03d}"
+
+            description = (
+                f"{title} thuộc bộ sưu tập {series_name}. "
+                f"Nguồn gốc: {source_origin}. "
+                f"Quy trình xử lý: {sanitization}. "
+                f"Phân hạng độ mới kiểm định: {condition_pct}% ({grade_label}). "
+                "Đóng gói trong hộp giấy tái chế kraft có tem niêm phong kiểm định và kèm 01 thẻ sưu tầm ngẫu nhiên."
+            )
+            disclosure = {
+                "rule": "random pre-loved & upcycled variant",
+                "duplicates_possible": True,
+                "allocation": "server-side",
+                "condition_grade": f"{condition_pct}% ({grade_label})",
+                "sanitization": sanitization,
+                "upcycled_ratio": upcycled_ratio,
+                "card_set": "H2H Lucky 64",
+            }
 
             product = db.execute(select(BlindboxProduct).where(BlindboxProduct.slug == slug)).scalar_one_or_none()
             if product is None:
@@ -105,31 +383,45 @@ def seed_blindboxes(db: Session) -> int:
                     category_id=category.id,
                     title=title,
                     slug=slug,
-                    description=f"Blindbox {series_name} nguyên seal, thiết kế ngẫu nhiên, chi tiết bề mặt và vật liệu được tuyển chọn cho người sưu tầm.",
+                    description=description,
                     series_name=series_name,
-                    seal_condition="sealed",
+                    seal_condition="verified_sealed",
                     randomness_type="random",
                     duplicates_possible=True,
-                    randomness_disclosure={
-                        "rule": "random variant",
-                        "duplicates_possible": True,
-                        "allocation": "server-side",
-                        "card_set": "Lucky 64",
-                    },
+                    randomness_disclosure=disclosure,
                     status="active",
                     published_at=datetime.now(timezone.utc),
                 )
                 db.add(product)
                 db.flush()
                 count += 1
+            else:
+                prod_changed = False
+                updates = {
+                    "brand_id": brand.id,
+                    "category_id": category.id,
+                    "title": title,
+                    "description": description,
+                    "series_name": series_name,
+                    "seal_condition": "verified_sealed",
+                    "randomness_disclosure": disclosure,
+                    "status": "active",
+                }
+                for field, value in updates.items():
+                    if getattr(product, field) != value:
+                        setattr(product, field, value)
+                        prod_changed = True
+                if prod_changed:
+                    db.flush()
+                    count += 1
 
-            sku_code = f"H2H-{product_number:03d}-{edition}"
+            variant_label = f"Độ mới {condition_pct}% · Hộp bí ẩn tái chế"
             sku = db.execute(select(BlindboxSku).where(BlindboxSku.sku_code == sku_code)).scalar_one_or_none()
             if sku is None:
                 sku = BlindboxSku(
                     product_id=product.id,
                     sku_code=sku_code,
-                    variant_label=f"Series {edition} · ngẫu nhiên",
+                    variant_label=variant_label,
                     price_minor=price_minor,
                     currency_code="VND",
                     status="active",
@@ -138,26 +430,47 @@ def seed_blindboxes(db: Session) -> int:
                 db.flush()
                 db.add(ShopInventory(sku_id=sku.id, on_hand_qty=stock, reserved_qty=0, version=0))
                 count += 1
-            elif db.get(ShopInventory, sku.id) is None:
-                db.add(ShopInventory(sku_id=sku.id, on_hand_qty=stock, reserved_qty=0, version=0))
-                count += 1
+            else:
+                sku_changed = False
+                if sku.product_id != product.id:
+                    sku.product_id = product.id
+                    sku_changed = True
+                if sku.variant_label != variant_label:
+                    sku.variant_label = variant_label
+                    sku_changed = True
+                if sku.price_minor != price_minor:
+                    sku.price_minor = price_minor
+                    sku_changed = True
+                if sku.status != "active":
+                    sku.status = "active"
+                    sku_changed = True
+                if sku_changed:
+                    db.flush()
+                    count += 1
+                if db.get(ShopInventory, sku.id) is None:
+                    db.add(ShopInventory(sku_id=sku.id, on_hand_qty=stock, reserved_qty=0, version=0))
+                    count += 1
 
     return count
 
 
 def seed_auctions(db: Session) -> int:
-    auction_category = upsert_category(db, "Đồ sưu tầm", "pre-loved-collectibles")
-    seller_user = upsert_user(db, "demo.seller@example.test", "Demo C2C Seller")
+    """Idempotently seed 10 diverse C2C pre-loved & upcycled auction sessions."""
+    category_map: dict[str, Category] = {}
+    for cat_spec in CATALOG_DATA:
+        cat_obj, _ = upsert_category(db, str(cat_spec["name"]), str(cat_spec["slug"]), is_active=True)
+        category_map[str(cat_spec["slug"])] = cat_obj
 
+    seller_user = upsert_user(db, "demo.seller@example.test", "Demo C2C Seller")
     seller_profile = db.execute(
         select(SellerProfile).where(SellerProfile.user_id == seller_user.id)
     ).scalar_one_or_none()
     if seller_profile is None:
         seller_profile = SellerProfile(
             user_id=seller_user.id,
-            seller_name="H2H Demo Seller",
+            seller_name="H2H ReLoved Curator",
             onboarding_status="active",
-            contact_preferences="demo only",
+            contact_preferences="verified C2C curator",
         )
         db.add(seller_profile)
         db.flush()
@@ -165,45 +478,153 @@ def seed_auctions(db: Session) -> int:
     now = datetime.now(timezone.utc)
     listings = [
         {
-            "title": "Demo retro handheld console",
-            "description": "Máy chơi game cầm tay retro đã qua sử dụng, kèm dock và sách hướng dẫn.",
+            "category_slug": "trang-suc-tai-che",
+            "title": "Nhẫn Bạc Thái 925 Khắc Họa Tiết Cổ Điển 1998",
+            "description": "Nhẫn bạc 925 nguyên khối sưu tầm từ chợ đồ cổ, đã vệ sinh siêu âm và đánh bóng giữ nguyên patina tự nhiên.",
             "condition_code": "used_good",
-            "defects_disclosure": "Trầy nhẹ ở cạnh ngoài; màn hình không có điểm chết.",
-            "included_items": "Máy, dock, dây sạc",
-            "slug": "demo-retro-handheld-console",
-            "starting_bid_minor": 500000,
-            "increment_minor": 50000,
-            "starts_at": now - timedelta(hours=2),
+            "defects_disclosure": "Xước dăm mảnh mặt trong lòng nhẫn do thời gian; không móp méo hay nứt gãy.",
+            "included_items": "Nhẫn bạc 925 size 18mm, hộp nhung tái chế, phiếu kiểm định hàm lượng bạc",
+            "provenance_note": "Sưu tầm cá nhân tại quận 1, TP.HCM; đã kiểm tra tuổi bạc 92.5%.",
+            "starting_bid_minor": 450000,
+            "increment_minor": 30000,
+            "starts_at": now - timedelta(hours=3),
             "ends_at": now + timedelta(days=2),
         },
         {
-            "title": "Demo collectible camera",
-            "description": "Máy ảnh phim sưu tầm đã qua sử dụng, chưa kiểm tra độ chính xác ống kính.",
-            "condition_code": "used_fair",
-            "defects_disclosure": "Có dấu bẩn ngoài thân và chưa kiểm tra film counter.",
-            "included_items": "Thân máy, dây đeo",
-            "slug": "demo-collectible-camera",
-            "starting_bid_minor": 300000,
-            "increment_minor": 30000,
-            "starts_at": now + timedelta(hours=1),
+            "category_slug": "cong-nghe-retro",
+            "title": "Máy Chơi Game Game Boy Advance SP AGS-101 Đã Bảo Dưỡng",
+            "description": "Máy game cầm tay Nintendo GBA SP màn hình đèn nền AGS-101, đã thay pin mới và vệ sinh toàn bộ nút bấm.",
+            "condition_code": "used_good",
+            "defects_disclosure": "Vỏ ngoài trầy nhẹ ở nắp gập; màn hình sáng đẹp không ố vàng hay điểm chết.",
+            "included_items": "Thân máy GBA SP, cáp sạc USB, 1 băng game retro test máy",
+            "provenance_note": "Nhập từ lô đồ điện tử cũ Nhật Bản, bảo dưỡng tại xưởng retro H2H.",
+            "starting_bid_minor": 1450000,
+            "increment_minor": 50000,
+            "starts_at": now - timedelta(hours=2),
+            "ends_at": now + timedelta(days=1, hours=18),
+        },
+        {
+            "category_slug": "cong-nghe-retro",
+            "title": "Máy Ảnh Film Pentax K1000 Kèm Ống Kính 50mm f/2",
+            "description": "Body máy ảnh film cơ huyền thoại Pentax K1000 hoạt động thuần cơ, tốc độ màn trập chuẩn và đo sáng còn chạy.",
+            "condition_code": "used_good",
+            "defects_disclosure": "Ống kính có vài hạt bụi li ti không ảnh hưởng ảnh; body tróc sơn nhẹ ở gờ dưới.",
+            "included_items": "Body Pentax K1000, lens SMC 50mm f/2, dây đeo da cũ, nắp ống kính",
+            "provenance_note": "Đã test cuộn film Kodak ColorPlus 200 gần nhất không lọt sáng.",
+            "starting_bid_minor": 1800000,
+            "increment_minor": 100000,
+            "starts_at": now - timedelta(hours=5),
             "ends_at": now + timedelta(days=3),
+        },
+        {
+            "category_slug": "dong-ho-kinh-mat",
+            "title": "Đồng Hồ Cơ Seiko 5 Automatic Mặt Xanh Thập Niên 80",
+            "description": "Đồng hồ cơ tự động Seiko 5 cal. 7009 vỏ thép không gỉ, lịch thứ/ngày tiếng Anh-Nhật hoạt động ổn định.",
+            "condition_code": "used_good",
+            "defects_disclosure": "Mặt kính mica có vết xước mảnh góc 4 giờ; dây thép zin hơi giãn theo tuổi.",
+            "included_items": "Đồng hồ Seiko 5, hộp đựng du lịch tái chế, phiếu theo dõi sai số 24h",
+            "provenance_note": "Đã lau dầu bảo dưỡng cơ bản, sai số đo được khoảng +18 giây/ngày.",
+            "starting_bid_minor": 1200000,
+            "increment_minor": 50000,
+            "starts_at": now - timedelta(hours=1),
+            "ends_at": now + timedelta(days=2, hours=12),
+        },
+        {
+            "category_slug": "tui-denim-da-tai-che",
+            "title": "Túi Tote & Đeo Chéo Patchwork Từ 4 Quần Levi's Cũ",
+            "description": "Túi thủ công độc bản 1/1 may ghép từ vải denim Levi's 501 cũ đã giặt hấp, lót vải canvas tái chế bên trong.",
+            "condition_code": "used_like_new",
+            "defects_disclosure": "Bề mặt vải denim giữ hiệu ứng wash bạc tự nhiên từ quần gốc; khóa kéo đồng trơn tru.",
+            "included_items": "Túi patchwork 1/1, dây đeo chéo tháo rời, tag đánh số thủ công",
+            "provenance_note": "Thiết kế và hoàn thiện tại xưởng may tái chế cộng đồng H2H.",
+            "starting_bid_minor": 380000,
+            "increment_minor": 30000,
+            "starts_at": now - timedelta(hours=4),
+            "ends_at": now + timedelta(days=1, hours=6),
+        },
+        {
+            "category_slug": "sach-bang-dia-cu",
+            "title": "Bộ Đôi Đĩa Than Vinyl 12-inch & Băng Cassette Nhạc Jazz Cũ",
+            "description": "Combo sưu tầm gồm 1 đĩa than LP nhạc Jazz thập niên 80 bản Nhật và 1 băng cassette thu gốc bảo quản hộp.",
+            "condition_code": "used_good",
+            "defects_disclosure": "Bìa giấy LP sờn nhẹ ở 4 góc theo thời gian; mặt đĩa không cong vênh, nghe mượt.",
+            "included_items": "1 đĩa LP 12-inch kèm túi chống tĩnh điện mới, 1 băng cassette hộp nhựa",
+            "provenance_note": "Sưu tầm từ tủ đĩa gia đình, đã vệ sinh mặt đĩa bằng dung dịch chuyên dụng.",
+            "starting_bid_minor": 420000,
+            "increment_minor": 30000,
+            "starts_at": now - timedelta(minutes=45),
+            "ends_at": now + timedelta(days=2, hours=8),
+        },
+        {
+            "category_slug": "do-choi-retro",
+            "title": "Mô Hình Gundam MG RX-78-2 Phiên Bản Kỷ Niệm Đã Ráp Hoàn Thiện",
+            "description": "Mô hình Bandai Master Grade tỷ lệ 1/100 đã ráp sạch sẽ, kẻ lằn chìm nhẹ và phủ sơn mờ bảo vệ bề mặt.",
+            "condition_code": "used_like_new",
+            "defects_disclosure": "Không còn hộp giấy gốc; khớp vai hơi lỏng nhẹ khi cầm khiên lớn.",
+            "included_items": "Mô hình RX-78-2, khiên, beam rifle, 2 beam saber, đế trưng bày",
+            "provenance_note": "Hàng trưng bày tủ kính của người chơi sưu tầm, không khói thuốc.",
+            "starting_bid_minor": 650000,
+            "increment_minor": 50000,
+            "starts_at": now + timedelta(hours=2),
+            "ends_at": now + timedelta(days=4),
+        },
+        {
+            "category_slug": "gom-su-decor",
+            "title": "Bình Gốm Lái Thiêu Men Ngọc Vẽ Tay Thập Niên 70",
+            "description": "Bình gốm Nam Bộ xưa dáng bầu cổ cao, họa tiết hoa cúc vẽ tay mộc mạc dưới lớp men ngọc rạn tự nhiên.",
+            "condition_code": "used_fair",
+            "defects_disclosure": "Men rạn chân chim đều toàn thân và có 1 vết mẻ nhỏ 2mm dưới đáy đế, không nứt thân.",
+            "included_items": "Bình gốm cao 26cm, đệm cói lót đáy",
+            "provenance_note": "Sưu tầm từ nhà cổ Bình Dương, đã vệ sinh sạch và khử khuẩn.",
+            "starting_bid_minor": 550000,
+            "increment_minor": 50000,
+            "starts_at": now + timedelta(hours=4),
+            "ends_at": now + timedelta(days=3, hours=12),
+        },
+        {
+            "category_slug": "thoi-trang-vintage",
+            "title": "Áo Khoác Bomber Jacket Vintage Thêu Lưng Size L Tuyển Chọn",
+            "description": "Áo khoác bomber chất liệu nylon dày dặn thập niên 90, lót chần bông ấm áp và hình thêu lưng sắc nét.",
+            "condition_code": "used_good",
+            "defects_disclosure": "Bo tay áo xù lông rất nhẹ đúng chất đồ 2Hand; dây kéo kim loại hoạt động mượt.",
+            "included_items": "Áo khoác bomber size L, túi vải bảo quản không dệt",
+            "provenance_note": "Hàng 2Hand nước đầu đã giặt hấp ozone khử khuẩn tại đối tác H2H.",
+            "starting_bid_minor": 490000,
+            "increment_minor": 40000,
+            "starts_at": now - timedelta(hours=6),
+            "ends_at": now + timedelta(hours=18),
+        },
+        {
+            "category_slug": "dong-ho-kinh-mat",
+            "title": "Kính Râm Ray-Ban Wayfarer Gọng Đồi Mồi Đời Đầu",
+            "description": "Kính râm gọng acetate đồi mồi bản cổ điển, bản lề 7 chấu chắc chắn và tròng thủy tinh G-15 dịu mắt.",
+            "condition_code": "used_good",
+            "defects_disclosure": "Chữ in mặt trong càng kính hơi mờ theo thời gian; tròng kính không xước tầm nhìn.",
+            "included_items": "Kính râm Wayfarer, bao da vintage, khăn lau sợi nhỏ",
+            "provenance_note": "Đã vệ sinh siêu âm gọng và cân chỉnh bản lề tại tiệm kính lâu năm.",
+            "starting_bid_minor": 950000,
+            "increment_minor": 50000,
+            "starts_at": now + timedelta(hours=6),
+            "ends_at": now + timedelta(days=4, hours=6),
         },
     ]
 
     count = 0
     for item in listings:
+        category = category_map[str(item["category_slug"])]
         listing = db.execute(
             select(AuctionListing).where(AuctionListing.title == item["title"])
         ).scalar_one_or_none()
         if listing is None:
             listing = AuctionListing(
                 seller_profile_id=seller_profile.id,
-                category_id=auction_category.id,
+                category_id=category.id,
                 title=item["title"],
                 description=item["description"],
                 condition_code=item["condition_code"],
                 defects_disclosure=item["defects_disclosure"],
                 included_items=item["included_items"],
+                provenance_note=item["provenance_note"],
                 status="active",
                 moderation_status="approved",
                 approved_at=now,
@@ -211,6 +632,24 @@ def seed_auctions(db: Session) -> int:
             db.add(listing)
             db.flush()
             count += 1
+        else:
+            changed = False
+            for field in (
+                "description",
+                "condition_code",
+                "defects_disclosure",
+                "included_items",
+                "provenance_note",
+            ):
+                if getattr(listing, field) != item[field]:
+                    setattr(listing, field, item[field])
+                    changed = True
+            if listing.category_id != category.id:
+                listing.category_id = category.id
+                changed = True
+            if changed:
+                db.flush()
+                count += 1
 
         session = db.execute(
             select(AuctionSession).where(AuctionSession.listing_id == listing.id)
@@ -225,9 +664,9 @@ def seed_auctions(db: Session) -> int:
                 currency_code="VND",
                 starts_at=item["starts_at"],
                 ends_at=item["ends_at"],
-                bid_rule_version="demo-v1",
-                anti_sniping_window_seconds=0,
-                anti_sniping_extension_seconds=0,
+                bid_rule_version="demo-v2",
+                anti_sniping_window_seconds=60,
+                anti_sniping_extension_seconds=120,
             ))
             count += 1
 

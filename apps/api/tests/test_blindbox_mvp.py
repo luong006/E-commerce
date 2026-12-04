@@ -12,6 +12,8 @@ from app.db.models.blindbox import (
     BlindboxSku,
     Brand,
     Category,
+    CollectorCardSet,
+    CollectorCardTemplate,
     ShopInventory,
 )
 from app.db.models.identity import User
@@ -90,7 +92,10 @@ def test_blindbox_vertical_slice(api):
 
     catalog = client.get("/api/v1/blindboxes")
     assert catalog.status_code == 200
-    assert catalog.json()["items"][0]["title"] == "Mystery Collector Box"
+    first_item = catalog.json()["items"][0]
+    assert first_item["title"] == "Mystery Collector Box"
+    assert first_item["category_slug"] == "blindbox"
+    assert first_item["category_name"] == "Blindbox"
 
     cart = client.post("/api/v1/blindboxes/carts")
     assert cart.status_code == 201
@@ -166,3 +171,122 @@ def test_checkout_rejects_quantity_above_available_stock(api):
         json={"sku_id": ids["sku"], "quantity": 6},
     )
     assert add.status_code == 409
+
+
+def _seed_card_set(engine, slug: str, name: str, card_title: str, status: str = "active") -> None:
+    with Session(engine) as db:
+        card_set = CollectorCardSet(
+            name=name,
+            slug=slug,
+            description=f"{name} description",
+            total_cards=64,
+            status=status,
+        )
+        db.add(card_set)
+        db.flush()
+        db.add(
+            CollectorCardTemplate(
+                card_set_id=card_set.id,
+                card_number=1,
+                title=card_title,
+                wish_message="May mắn bền vững",
+                rarity="normal",
+                serial_prefix="N",
+                weight_permille=100,
+            )
+        )
+        db.commit()
+
+
+def test_collector_cards_support_lucky_and_yugioh_fallback(tmp_path):
+    db_path = tmp_path / "cards.db"
+    engine = create_engine(f"sqlite+pysqlite:///{db_path}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+
+    with Session(engine) as db:
+        brand = Brand(name="H2H Brand", slug="h2h-brand", is_active=True)
+        category = Category(name="Trang sức cũ & Tái chế", slug="trang-suc-tai-che", is_active=True)
+        db.add_all([brand, category])
+        db.flush()
+        product = BlindboxProduct(
+            brand_id=brand.id,
+            category_id=category.id,
+            title="Nhẫn Bạc 925 Tái Chế",
+            slug="nhan-bac-925-tai-che",
+            description="Pre-loved silver ring",
+            seal_condition="verified_sealed",
+            randomness_type="random",
+            duplicates_possible=True,
+            status="active",
+            published_at=datetime.now(timezone.utc),
+        )
+        db.add(product)
+        db.flush()
+        sku = BlindboxSku(
+            product_id=product.id,
+            sku_code="H2H-REL-001",
+            variant_label="Độ mới 94%",
+            price_minor=179000,
+            currency_code="VND",
+            status="active",
+        )
+        db.add(sku)
+        db.flush()
+        db.add(ShopInventory(sku_id=sku.id, on_hand_qty=5, reserved_qty=0, version=0))
+        db.commit()
+        sku_id = str(sku.id)
+
+    def override_session():
+        with Session(engine) as db:
+            yield db
+
+    app.dependency_overrides[get_session] = override_session
+    try:
+        with TestClient(app) as client:
+            # 1) Fallback to h2h-yugioh-64 when h2h-lucky-64 is absent
+            _seed_card_set(engine, "h2h-yugioh-64", "H2H Yu-Gi-Oh Lucky 64", "Dark Magician", status="active")
+            res_ygo = client.get("/api/v1/blindboxes/cards/catalog")
+            assert res_ygo.status_code == 200
+            assert res_ygo.json()["count"] == 1
+            assert res_ygo.json()["items"][0]["title"] == "Dark Magician"
+
+            # 2) Prefer h2h-lucky-64 when both are active
+            _seed_card_set(engine, "h2h-lucky-64", "H2H Lucky 64", "Mầm Bình Yên", status="active")
+            res_lucky = client.get("/api/v1/blindboxes/cards/catalog")
+            assert res_lucky.status_code == 200
+            assert res_lucky.json()["count"] == 1
+            assert res_lucky.json()["items"][0]["title"] == "Mầm Bình Yên"
+
+            # 3) Checkout + simulated payment allocates card from active set
+            reg = client.post("/api/v1/auth/register", json={
+                "email": "card-buyer@example.test",
+                "password": "secure123",
+                "display_name": "Card Buyer",
+            })
+            assert reg.status_code == 201
+            headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+            cart = client.post("/api/v1/blindboxes/carts").json()
+            client.post(
+                f"/api/v1/blindboxes/carts/{cart['cart_id']}/items",
+                params={"guest_token": cart["guest_token"]},
+                json={"sku_id": sku_id, "quantity": 1},
+            )
+            checkout = client.post("/api/v1/blindboxes/checkout", headers=headers, json={
+                "cart_id": cart["cart_id"],
+                "guest_token": cart["guest_token"],
+                "shipping_address": {"recipient_name": "Card Buyer", "address_line": "HCM"},
+            })
+            assert checkout.status_code == 200
+            paid = client.post(
+                f"/api/v1/blindboxes/payment-attempts/{checkout.json()['payment_attempt_id']}/simulate",
+                headers=headers,
+                json={"result": "success"},
+            )
+            assert paid.status_code == 200
+            collection = client.get("/api/v1/blindboxes/cards/collection", headers=headers)
+            assert collection.status_code == 200
+            assert collection.json()["count"] == 1
+            assert collection.json()["items"][0]["title"] == "Mầm Bình Yên"
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

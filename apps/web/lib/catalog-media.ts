@@ -21,10 +21,62 @@ export const SITE_MEDIA = {
     src: "/images/hero-editorial.png",
     alt: "Vật phẩm sưu tầm Hype2Hand trên nền studio kem ấm sang trọng",
   },
+  packaging: {
+    box3d: {
+      src: "/images/packaging-3d.jpg",
+      alt: "Hộp Blindbox Hype2Hand Re-Loved 3D nguyên seal kèm tem niêm phong",
+    },
+    dieline: {
+      src: "/images/packaging-dieline.jpg",
+      alt: "Thiết kế khuôn cắt dieline bao bì Hype2Hand Re-Loved Blindbox",
+    },
+  },
+  categories: {
+    jewelry: {
+      src: "/images/cat-jewelry.jpg",
+      alt: "Trang sức bạc & phụ kiện tái chế tuyển chọn",
+    },
+    toys: {
+      src: "/images/cat-toys.jpg",
+      alt: "Đồ chơi retro & mô hình sưu tầm vintage",
+    },
+    fashion: {
+      src: "/images/cat-fashion.jpg",
+      alt: "Thời trang vintage & áo khoác tuyển chọn",
+    },
+    leatherDenim: {
+      src: "/images/cat-leather-denim.jpg",
+      alt: "Túi denim patchwork & đồ da tái chế",
+    },
+    watches: {
+      src: "/images/cat-watches.jpg",
+      alt: "Đồng hồ cơ cổ điển & kính mắt vintage",
+    },
+    tech: {
+      src: "/images/cat-tech.jpg",
+      alt: "Máy ảnh phim & đồ công nghệ retro",
+    },
+    ceramics: {
+      src: "/images/cat-ceramics.jpg",
+      alt: "Gốm sứ nghệ thuật & đồ decor hoài cổ",
+    },
+    books: {
+      src: "/images/cat-books.jpg",
+      alt: "Sách cũ tuyển chọn, đĩa than LP & băng cassette",
+    },
+    pets: {
+      src: "/images/cat-pets.jpg",
+      alt: "Phụ kiện thú cưng tái chế thân thiện môi trường",
+    },
+    keepsake: {
+      src: "/images/cat-keepsake.jpg",
+      alt: "Kỷ vật Secret & quà tái sinh thủ công",
+    },
+  },
   collections: {
     blindbox: {
-      src: "/images/collection-blindbox.png",
-      alt: "Bộ sưu tập Blindbox & Designer Toys tuyển chọn",
+      src: "/images/packaging-3d.jpg",
+      alt: "Bộ sưu tập Blindbox Đồ Cũ & Tái Chế Hype2Hand",
     },
     sneakers: {
       src: "/images/collection-sneakers.png",
@@ -45,8 +97,8 @@ export const SITE_MEDIA = {
       alt: "Spring Garden Blindbox Series",
     },
     unboxGlow: {
-      src: "/images/blindbox-unbox-glow.png",
-      alt: "Hộp Blindbox phát sáng mở hé khi unbox",
+      src: "/images/packaging-3d.jpg",
+      alt: "Hộp Blindbox Hype2Hand Re-Loved nguyên seal",
     },
   },
   auctions: {
@@ -89,12 +141,22 @@ export const SITE_MEDIA = {
 
 export const ALL_CATALOG_IMAGE_PATHS: readonly string[] = [
   SITE_MEDIA.heroEditorial.src,
-  SITE_MEDIA.collections.blindbox.src,
+  SITE_MEDIA.packaging.box3d.src,
+  SITE_MEDIA.packaging.dieline.src,
+  SITE_MEDIA.categories.jewelry.src,
+  SITE_MEDIA.categories.toys.src,
+  SITE_MEDIA.categories.fashion.src,
+  SITE_MEDIA.categories.leatherDenim.src,
+  SITE_MEDIA.categories.watches.src,
+  SITE_MEDIA.categories.tech.src,
+  SITE_MEDIA.categories.ceramics.src,
+  SITE_MEDIA.categories.books.src,
+  SITE_MEDIA.categories.pets.src,
+  SITE_MEDIA.categories.keepsake.src,
   SITE_MEDIA.collections.sneakers.src,
   SITE_MEDIA.collections.accessories.src,
   SITE_MEDIA.blindboxSeries.midnight.src,
   SITE_MEDIA.blindboxSeries.spring.src,
-  SITE_MEDIA.blindboxSeries.unboxGlow.src,
   SITE_MEDIA.auctions.heroLot.src,
   SITE_MEDIA.auctions.handheld.src,
   SITE_MEDIA.auctions.camera.src,
@@ -108,84 +170,253 @@ function normalizeText(parts: Array<string | null | undefined>): string {
     .toLowerCase();
 }
 
+const CATEGORY_SLUG_MEDIA_MAP: Record<string, MediaAsset> = {
+  "trang-suc-tai-che": SITE_MEDIA.categories.jewelry,
+  "do-choi-retro": SITE_MEDIA.categories.toys,
+  "thoi-trang-vintage": SITE_MEDIA.categories.fashion,
+  "tui-denim-da-tai-che": SITE_MEDIA.categories.leatherDenim,
+  "dong-ho-kinh-mat": SITE_MEDIA.categories.watches,
+  "cong-nghe-retro": SITE_MEDIA.categories.tech,
+  "gom-su-decor": SITE_MEDIA.categories.ceramics,
+  "sach-bang-dia-cu": SITE_MEDIA.categories.books,
+  "phu-kien-thu-cung-xanh": SITE_MEDIA.categories.pets,
+  "ky-vat-qua-tai-sinh": SITE_MEDIA.categories.keepsake,
+};
+
+const CATEGORY_KEYWORD_RULES: Array<{
+  asset: MediaAsset;
+  keywords: readonly string[];
+}> = [
+  {
+    asset: SITE_MEDIA.categories.jewelry,
+    keywords: [
+      "trang-suc-tai-che",
+      "trang sức",
+      "bạc 925",
+      "bạc thái",
+      "nhẫn",
+      "vòng cổ",
+      "hoa tai",
+      "lắc tay",
+      "khuy măng sét",
+      "trâm cài",
+      "jewelry",
+      "silver",
+      "ring",
+      "necklace",
+      "charm",
+    ],
+  },
+  {
+    asset: SITE_MEDIA.categories.tech,
+    keywords: [
+      "cong-nghe-retro",
+      "công nghệ retro",
+      "pentax",
+      "game boy",
+      "gba",
+      "handheld",
+      "console",
+      "camera",
+      "máy ảnh",
+      "walkman",
+      "discman",
+      "tamagotchi",
+      "polaroid",
+      "ipod",
+      "máy tính casio",
+      "film",
+      "lens",
+    ],
+  },
+  {
+    asset: SITE_MEDIA.categories.watches,
+    keywords: [
+      "dong-ho-kinh-mat",
+      "đồng hồ",
+      "kính mắt",
+      "kính râm",
+      "seiko",
+      "ray-ban",
+      "casio",
+      "watch",
+      "eyewear",
+      "sunglasses",
+    ],
+  },
+  {
+    asset: SITE_MEDIA.categories.leatherDenim,
+    keywords: [
+      "tui-denim-da-tai-che",
+      "denim",
+      "patchwork",
+      "túi",
+      "da thuộc",
+      "da tái chế",
+      "ví da",
+      "thắt lưng",
+      "levi",
+      "bag",
+      "tote",
+      "leather",
+    ],
+  },
+  {
+    asset: SITE_MEDIA.categories.toys,
+    keywords: [
+      "do-choi-retro",
+      "đồ chơi",
+      "gundam",
+      "mô hình",
+      "robot",
+      "xe sắt",
+      "tomica",
+      "figure",
+      "lego",
+      "búp bê",
+      "toy",
+    ],
+  },
+  {
+    asset: SITE_MEDIA.categories.ceramics,
+    keywords: [
+      "gom-su-decor",
+      "gốm",
+      "sứ",
+      "lái thiêu",
+      "bát tràng",
+      "chu đậu",
+      "bình hoa",
+      "decor",
+      "ceramic",
+      "porcelain",
+      "đèn dầu",
+      "chân nến",
+    ],
+  },
+  {
+    asset: SITE_MEDIA.categories.books,
+    keywords: [
+      "sach-bang-dia-cu",
+      "sách",
+      "băng",
+      "đĩa than",
+      "đĩa lp",
+      "đĩa cd",
+      "băng đĩa",
+      "vinyl",
+      "cassette",
+      "tạp chí",
+      "book",
+      "record",
+    ],
+  },
+  {
+    asset: SITE_MEDIA.categories.pets,
+    keywords: [
+      "phu-kien-thu-cung-xanh",
+      "thú cưng",
+      "vòng cổ thú cưng",
+      "dây dắt",
+      "đồ chơi chó mèo",
+      "pet",
+    ],
+  },
+  {
+    asset: SITE_MEDIA.categories.keepsake,
+    keywords: [
+      "ky-vat-qua-tai-sinh",
+      "kỷ vật",
+      "quà tái sinh",
+      "bùa may mắn",
+      "hộp nhạc",
+      "bưu thiếp",
+      "tem thư",
+      "secret",
+      "keepsake",
+    ],
+  },
+  {
+    asset: SITE_MEDIA.categories.fashion,
+    keywords: [
+      "thoi-trang-vintage",
+      "thời trang",
+      "bomber",
+      "áo khoác",
+      "sơ mi",
+      "jacket",
+      "khăn lụa",
+      "len",
+      "fashion",
+      "vintage",
+    ],
+  },
+];
+
+function matchCategoryAsset(
+  categorySlug?: string | null,
+  haystack?: string
+): MediaAsset | null {
+  const normalizedSlug = categorySlug?.trim().toLowerCase();
+  if (normalizedSlug && CATEGORY_SLUG_MEDIA_MAP[normalizedSlug]) {
+    return CATEGORY_SLUG_MEDIA_MAP[normalizedSlug];
+  }
+  const text = normalizeText([normalizedSlug, haystack]);
+  if (!text) return null;
+
+  for (const [slug, asset] of Object.entries(CATEGORY_SLUG_MEDIA_MAP)) {
+    if (text.includes(slug)) {
+      return asset;
+    }
+  }
+  for (const rule of CATEGORY_KEYWORD_RULES) {
+    if (rule.keywords.some((kw) => text.includes(kw))) {
+      return rule.asset;
+    }
+  }
+  return null;
+}
+
 export function resolveBlindboxMedia(input: {
   slug?: string | null;
   title?: string | null;
   seriesName?: string | null;
   description?: string | null;
+  categorySlug?: string | null;
+  categoryName?: string | null;
 }): ProductMediaSet {
+  const titleLabel = input.title?.trim() || "Hype2Hand Blindbox";
   const haystack = normalizeText([
+    input.categorySlug,
+    input.categoryName,
     input.slug,
     input.title,
     input.seriesName,
     input.description,
   ]);
-  const titleLabel = input.title?.trim() || "Hype2Hand Blindbox";
 
-  if (haystack.includes("midnight") || haystack.includes("đêm")) {
+  const matchedCategory = matchCategoryAsset(input.categorySlug, haystack);
+  if (matchedCategory) {
     const primary: MediaAsset = {
-      src: SITE_MEDIA.blindboxSeries.midnight.src,
+      src: matchedCategory.src,
       alt: titleLabel,
     };
-    const secondary: MediaAsset = {
-      src: SITE_MEDIA.blindboxSeries.unboxGlow.src,
-      alt: `${titleLabel} — Khoảnh khắc mở hộp`,
-    };
+    const secondary: MediaAsset = SITE_MEDIA.packaging.box3d;
     return {
       primary,
       secondary,
-      gallery: [primary, secondary, SITE_MEDIA.collections.blindbox],
+      gallery: [primary, secondary, SITE_MEDIA.packaging.dieline],
     };
   }
 
-  if (haystack.includes("spring") || haystack.includes("garden") || haystack.includes("xuân")) {
-    const primary: MediaAsset = {
-      src: SITE_MEDIA.blindboxSeries.spring.src,
-      alt: titleLabel,
-    };
-    const secondary: MediaAsset = {
-      src: SITE_MEDIA.blindboxSeries.unboxGlow.src,
-      alt: `${titleLabel} — Khoảnh khắc mở hộp`,
-    };
-    return {
-      primary,
-      secondary,
-      gallery: [primary, secondary, SITE_MEDIA.collections.blindbox],
-    };
-  }
-
-  if (haystack.includes("sneaker") || haystack.includes("giày")) {
-    const primary: MediaAsset = {
-      src: SITE_MEDIA.collections.sneakers.src,
-      alt: titleLabel,
-    };
-    return {
-      primary,
-      secondary: SITE_MEDIA.blindboxSeries.unboxGlow,
-      gallery: [primary, SITE_MEDIA.blindboxSeries.unboxGlow],
-    };
-  }
-
-  if (haystack.includes("accessor") || haystack.includes("phụ kiện")) {
-    const primary: MediaAsset = {
-      src: SITE_MEDIA.collections.accessories.src,
-      alt: titleLabel,
-    };
-    return {
-      primary,
-      secondary: SITE_MEDIA.blindboxSeries.unboxGlow,
-      gallery: [primary, SITE_MEDIA.blindboxSeries.unboxGlow],
-    };
-  }
-
-  const primary: MediaAsset = {
-    src: SITE_MEDIA.collections.blindbox.src,
+  const fallbackPrimary: MediaAsset = {
+    src: SITE_MEDIA.packaging.box3d.src,
     alt: titleLabel,
   };
   return {
-    primary,
-    secondary: SITE_MEDIA.blindboxSeries.unboxGlow,
-    gallery: [primary, SITE_MEDIA.blindboxSeries.unboxGlow],
+    primary: fallbackPrimary,
+    secondary: SITE_MEDIA.packaging.dieline,
+    gallery: [fallbackPrimary, SITE_MEDIA.packaging.dieline],
   };
 }
 
@@ -194,8 +425,10 @@ export function resolveAuctionMedia(input: {
   description?: string | null;
   conditionCode?: string | null;
   includedItems?: string | null;
+  categorySlug?: string | null;
 }): ProductMediaSet {
   const haystack = normalizeText([
+    input.categorySlug,
     input.title,
     input.description,
     input.conditionCode,
@@ -203,31 +436,10 @@ export function resolveAuctionMedia(input: {
   ]);
   const titleLabel = input.title?.trim() || "Phiên đấu giá Hype2Hand";
 
-  if (
-    haystack.includes("handheld") ||
-    haystack.includes("console") ||
-    haystack.includes("game") ||
-    haystack.includes("retro")
-  ) {
+  const matchedCategory = matchCategoryAsset(input.categorySlug, haystack);
+  if (matchedCategory) {
     const primary: MediaAsset = {
-      src: SITE_MEDIA.auctions.handheld.src,
-      alt: titleLabel,
-    };
-    return {
-      primary,
-      secondary: SITE_MEDIA.auctions.heroLot,
-      gallery: [primary, SITE_MEDIA.auctions.heroLot],
-    };
-  }
-
-  if (
-    haystack.includes("camera") ||
-    haystack.includes("máy ảnh") ||
-    haystack.includes("lens") ||
-    haystack.includes("film")
-  ) {
-    const primary: MediaAsset = {
-      src: SITE_MEDIA.auctions.camera.src,
+      src: matchedCategory.src,
       alt: titleLabel,
     };
     return {
@@ -240,35 +452,6 @@ export function resolveAuctionMedia(input: {
   if (haystack.includes("sneaker") || haystack.includes("giày")) {
     const primary: MediaAsset = {
       src: SITE_MEDIA.collections.sneakers.src,
-      alt: titleLabel,
-    };
-    return {
-      primary,
-      secondary: SITE_MEDIA.auctions.heroLot,
-      gallery: [primary, SITE_MEDIA.auctions.heroLot],
-    };
-  }
-
-  if (haystack.includes("blindbox") || haystack.includes("figure") || haystack.includes("toy")) {
-    const primary: MediaAsset = {
-      src: SITE_MEDIA.collections.blindbox.src,
-      alt: titleLabel,
-    };
-    return {
-      primary,
-      secondary: SITE_MEDIA.auctions.heroLot,
-      gallery: [primary, SITE_MEDIA.auctions.heroLot],
-    };
-  }
-
-  if (
-    haystack.includes("accessor") ||
-    haystack.includes("watch") ||
-    haystack.includes("phụ kiện") ||
-    haystack.includes("đồng hồ")
-  ) {
-    const primary: MediaAsset = {
-      src: SITE_MEDIA.collections.accessories.src,
       alt: titleLabel,
     };
     return {
@@ -289,14 +472,16 @@ export function resolveAuctionMedia(input: {
 }
 
 export function resolveCategoryMedia(slugOrName: string): MediaAsset {
+  const matched = matchCategoryAsset(slugOrName, slugOrName);
+  if (matched) return matched;
+
   const key = slugOrName.toLowerCase();
-  if (key.includes("blindbox")) return SITE_MEDIA.collections.blindbox;
   if (key.includes("sneaker")) return SITE_MEDIA.collections.sneakers;
   if (key.includes("accessor")) return SITE_MEDIA.collections.accessories;
   if (key.includes("collectible") || key.includes("sưu tầm") || key.includes("auction")) {
     return SITE_MEDIA.auctions.heroLot;
   }
-  return SITE_MEDIA.heroEditorial;
+  return SITE_MEDIA.packaging.box3d;
 }
 
 export function getJournalMedia(index: number): MediaAsset {

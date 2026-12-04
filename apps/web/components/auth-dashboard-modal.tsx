@@ -89,6 +89,52 @@ function formatStatusLabel(status: string): string {
   return map[status] || status;
 }
 
+function getCardRarityMeta(rarity: string): {
+  label: string;
+  bg: string;
+  color: string;
+  border: string;
+} {
+  switch (rarity.toLowerCase()) {
+    case "secret":
+      return {
+        label: "SECRET",
+        bg: "#17191f",
+        color: "#d3e2df",
+        border: "rgba(211, 226, 223, 0.55)",
+      };
+    case "ultra":
+    case "ultra_legendary":
+      return {
+        label: "ULTRA LEGENDARY",
+        bg: "#34283d",
+        color: "#dab57e",
+        border: "rgba(218, 181, 126, 0.55)",
+      };
+    case "legendary":
+      return {
+        label: "LEGENDARY",
+        bg: "#f1e8cc",
+        color: "#7a5820",
+        border: "rgba(162, 122, 53, 0.5)",
+      };
+    case "rare":
+      return {
+        label: "RARE",
+        bg: "#edf4f5",
+        color: "#274457",
+        border: "rgba(76, 120, 151, 0.45)",
+      };
+    default:
+      return {
+        label: rarity.toUpperCase() || "NORMAL",
+        bg: "#f3f0e5",
+        color: "#31453b",
+        border: "rgba(85, 117, 97, 0.45)",
+      };
+  }
+}
+
 function AuthFormPanel({
   onSuccess,
 }: {
@@ -338,8 +384,8 @@ export function AuthModal() {
               color: "var(--color-sand)",
             }}
           >
-            Thông tin đơn hàng và hoạt động đấu giá được hiển thị theo dữ liệu
-            hệ thống. Thanh toán hiện chưa được kích hoạt.
+            Theo dõi đơn Blindbox đồ cũ &amp; tái chế B2C (VietQR / COD), bộ sưu
+            tập thẻ Lucky 64 và các phiên đấu giá đồ cũ C2C có ký quỹ minh bạch.
           </p>
 
           <div
@@ -463,6 +509,8 @@ function DashboardWorkspace({
     logout,
     buyerOrders,
     refreshBuyerOrders,
+    collectorCards,
+    refreshCollectorCards,
     openRevealForOrderIdOrLatest,
     notify,
   } = useStore();
@@ -528,7 +576,7 @@ function DashboardWorkspace({
       if (!token) return;
       setLoadingData(true);
       try {
-        await refreshBuyerOrders();
+        await Promise.all([refreshBuyerOrders(), refreshCollectorCards()]);
 
         if (!tab || tab === "seller") {
           const res = await listSellerListings(token).catch(() => null);
@@ -550,14 +598,14 @@ function DashboardWorkspace({
         setLoadingData(false);
       }
     },
-    [isModerator, isOperator, refreshBuyerOrders, token]
+    [isModerator, isOperator, refreshBuyerOrders, refreshCollectorCards, token]
   );
 
   useEffect(() => {
     if (!active || !token) return;
     let cancelled = false;
     const syncInitial = async () => {
-      await refreshBuyerOrders();
+      await Promise.all([refreshBuyerOrders(), refreshCollectorCards()]);
       if (cancelled) return;
       const sellerRes = await listSellerListings(token).catch(() => null);
       if (!cancelled && sellerRes) setSellerListings(sellerRes.items || []);
@@ -578,7 +626,7 @@ function DashboardWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [active, token, isModerator, isOperator, refreshBuyerOrders]);
+  }, [active, token, isModerator, isOperator, refreshBuyerOrders, refreshCollectorCards]);
 
   function handleSelectTab(tab: DashboardTab) {
     setActiveTab(tab);
@@ -978,8 +1026,8 @@ function DashboardWorkspace({
                   color: "var(--color-taupe)",
                 }}
               >
-                Các đơn Blindbox đã thanh toán (<code>paid</code>) có thể mở hộp
-                trực tiếp để xem trải nghiệm unbox.
+                Các đơn Blindbox đồ cũ &amp; tái chế đã thanh toán (<code>paid</code>)
+                có thể mở hộp trực tiếp và nhận thẻ sưu tầm Lucky 64.
               </p>
             </div>
             <span className="h2h-badge h2h-badge-new">
@@ -990,8 +1038,8 @@ function DashboardWorkspace({
           {buyerOrders.length === 0 ? (
             <div className="h2h-empty-state">
               <p style={{ margin: "0 0 14px" }}>
-                Bạn chưa có đơn hàng nào. Khám phá bộ sưu tập Blindbox hoặc
-                phiên đấu giá C2C để bắt đầu.
+                Bạn chưa có đơn hàng nào. Khám phá bộ sưu tập Blindbox đồ cũ &amp;
+                tái chế hoặc phiên đấu giá C2C để bắt đầu.
               </p>
               <div
                 style={{
@@ -1096,6 +1144,208 @@ function DashboardWorkspace({
               })}
             </div>
           )}
+
+          {/* Bộ sưu tập Thẻ đã mở (`collectorCards`) */}
+          <div
+            style={{
+              marginTop: "var(--space-8)",
+              padding: "18px 20px",
+              borderRadius: "var(--radius-md)",
+              background: "var(--color-warm-cream)",
+              border: "1px solid rgba(182, 152, 115, 0.45)",
+              display: "grid",
+              gap: 14,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 10,
+              }}
+            >
+              <div>
+                <span className="h2h-eyebrow">H2H COLLECTOR SERIES</span>
+                <h3
+                  style={{
+                    margin: "4px 0 0",
+                    fontFamily: "var(--font-serif)",
+                    fontSize: 20,
+                  }}
+                >
+                  Bộ sưu tập Thẻ đã mở ({collectorCards.length})
+                </h3>
+                <p
+                  style={{
+                    margin: "4px 0 0",
+                    fontSize: 13,
+                    color: "var(--color-taupe)",
+                  }}
+                >
+                  Thẻ sưu tầm Lucky 64 được backend cấp phát tự động sau khi
+                  đơn Blindbox hoàn tất thanh toán.
+                </p>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span className="h2h-badge h2h-badge-limited">
+                  {collectorCards.length} thẻ đã nhận
+                </span>
+                <Link
+                  href="/blindbox/cards-preview"
+                  className="h2h-text-action"
+                  onClick={() => onRequestClose?.()}
+                >
+                  Xem bảng tỷ lệ Lucky 64 →
+                </Link>
+              </div>
+            </div>
+
+            {collectorCards.length === 0 ? (
+              <div
+                style={{
+                  padding: "16px",
+                  borderRadius: "var(--radius-sm)",
+                  background: "var(--color-ivory)",
+                  border: "1px dashed rgba(182, 152, 115, 0.55)",
+                  fontSize: 13,
+                  color: "var(--color-deep-brown)",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                }}
+              >
+                <span>
+                  Chưa có thẻ sưu tầm nào. Thanh toán đơn Blindbox để nhận ngay
+                  thẻ ngẫu nhiên từ server.
+                </span>
+                <Link
+                  href="/blindbox"
+                  className="h2h-btn h2h-btn-outline"
+                  style={{ minHeight: 36, padding: "6px 14px" }}
+                  onClick={() => onRequestClose?.()}
+                >
+                  Mua Blindbox ngay →
+                </Link>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns:
+                    "repeat(auto-fill, minmax(min(100%, 240px), 1fr))",
+                  gap: 12,
+                }}
+              >
+                {collectorCards.map((card) => {
+                  const rarityMeta = getCardRarityMeta(card.rarity);
+                  const serialDisplay = card.serial_prefix
+                    ? `${card.serial_prefix}-${String(card.card_number).padStart(3, "0")}`
+                    : `#${String(card.card_number).padStart(3, "0")}`;
+                  return (
+                    <div
+                      key={card.id}
+                      style={{
+                        padding: "14px 16px",
+                        borderRadius: "var(--radius-md)",
+                        background: "var(--color-ivory)",
+                        border: "1px solid var(--color-sand)",
+                        display: "grid",
+                        gap: 8,
+                        alignContent: "start",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            padding: "3px 9px",
+                            borderRadius: "999px",
+                            background: rarityMeta.bg,
+                            color: rarityMeta.color,
+                            border: `1px solid ${rarityMeta.border}`,
+                          }}
+                        >
+                          {rarityMeta.label}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            padding: "2px 8px",
+                            borderRadius: "var(--radius-pill)",
+                            background: "var(--color-warm-cream)",
+                            border: "1px solid var(--color-sand)",
+                            color: "var(--color-deep-brown)",
+                          }}
+                        >
+                          #{String(card.card_number).padStart(2, "0")} · {serialDisplay}
+                        </span>
+                      </div>
+
+                      <strong
+                        className="h2h-serif"
+                        style={{
+                          fontSize: 17,
+                          lineHeight: 1.25,
+                          color: "var(--color-obsidian)",
+                        }}
+                      >
+                        {card.title}
+                      </strong>
+
+                      {card.wish_message ? (
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: 12.5,
+                            lineHeight: 1.5,
+                            fontStyle: "italic",
+                            color: "var(--color-deep-brown)",
+                          }}
+                        >
+                          “{card.wish_message}”
+                        </p>
+                      ) : (
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: "var(--color-taupe)",
+                          }}
+                        >
+                          {card.market_rarity || card.set_code || "H2H Collector Series"}
+                        </div>
+                      )}
+
+                      <div
+                        style={{
+                          fontSize: 11,
+                          color: "var(--color-taupe)",
+                          paddingTop: 6,
+                          borderTop: "1px solid rgba(215, 200, 180, 0.65)",
+                        }}
+                      >
+                        Nhận lúc:{" "}
+                        {new Date(card.acquired_at).toLocaleString("vi-VN")}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -17,6 +17,7 @@ from app.db.models.blindbox import (
     BlindboxSku,
     Cart,
     CartItem,
+    Category,
     InventoryMovement,
     InventoryReservation,
     ShopInventory,
@@ -64,21 +65,22 @@ def list_products(
     offset: int = Query(default=0, ge=0),
 ):
     cache = get_cache()
-    cache_key = f"blindbox:catalog:{limit}:{offset}"
+    cache_key = f"blindbox:catalog:v2:{limit}:{offset}"
     cached = cache.get_json(cache_key)
     if cached is not None:
         return cached
 
     result = db.execute(
-        select(BlindboxProduct)
+        select(BlindboxProduct, Category)
+        .join(Category, Category.id == BlindboxProduct.category_id)
         .where(BlindboxProduct.status == "active")
         .order_by(BlindboxProduct.created_at.desc())
         .limit(limit)
         .offset(offset)
     )
-    products = result.scalars().all()
+    rows = result.all()
     output = []
-    for product in products:
+    for product, category in rows:
         skus = db.execute(select(BlindboxSku).where(BlindboxSku.product_id == product.id)).scalars().all()
         sku_output = []
         for sku in skus:
@@ -95,6 +97,7 @@ def list_products(
         output.append({
             "id": str(product.id), "title": product.title, "slug": product.slug,
             "description": product.description, "series_name": product.series_name,
+            "category_slug": category.slug, "category_name": category.name,
             "seal_condition": product.seal_condition,
             "randomness_type": product.randomness_type,
             "duplicates_possible": product.duplicates_possible,
@@ -379,6 +382,25 @@ def simulate_payment(attempt_id: uuid.UUID, payload: SimulatePaymentRequest, cur
     }
 
 
+def _get_active_collector_card_set(db: Session) -> CollectorCardSet | None:
+    """Return the active collector card set, preferring h2h-lucky-64 then h2h-yugioh-64."""
+    for slug in ("h2h-lucky-64", "h2h-yugioh-64"):
+        card_set = db.execute(
+            select(CollectorCardSet).where(
+                CollectorCardSet.slug == slug,
+                CollectorCardSet.status == "active",
+            )
+        ).scalar_one_or_none()
+        if card_set is not None:
+            return card_set
+    return db.execute(
+        select(CollectorCardSet)
+        .where(CollectorCardSet.status == "active")
+        .order_by(CollectorCardSet.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
 @router.get("/cards/collection", summary="List current buyer collector card collection")
 def list_collector_collection(current: CurrentUser = Depends(get_current_user), db: Session = Depends(get_session)):
     cards = db.execute(
@@ -393,7 +415,8 @@ def list_collector_collection(current: CurrentUser = Depends(get_current_user), 
             continue
         output.append({
             "id": str(owned.id), "card_number": template.card_number,
-            "title": template.title, "rarity": template.rarity,
+            "title": template.title, "wish_message": template.wish_message,
+            "rarity": template.rarity,
             "serial_prefix": template.serial_prefix, "artwork_key": template.artwork_key,
             "external_card_id": template.external_card_id, "card_type": template.card_type,
             "frame_type": template.frame_type, "market_rarity": template.market_rarity,
@@ -403,10 +426,34 @@ def list_collector_collection(current: CurrentUser = Depends(get_current_user), 
     return {"items": output, "count": len(output)}
 
 
+@router.get("/cards/catalog", summary="List the 64-card collector catalog")
+def list_collector_catalog(db: Session = Depends(get_session)):
+    card_set = _get_active_collector_card_set(db)
+    if card_set is None:
+        return {"items": [], "count": 0}
+    templates = db.execute(
+        select(CollectorCardTemplate)
+        .where(CollectorCardTemplate.card_set_id == card_set.id)
+        .order_by(CollectorCardTemplate.card_number)
+    ).scalars().all()
+    return {"items": [{
+        "card_number": card.card_number,
+        "title": card.title,
+        "wish_message": card.wish_message,
+        "rarity": card.rarity,
+        "serial_prefix": card.serial_prefix,
+        "artwork_key": card.artwork_key,
+        "external_card_id": card.external_card_id,
+        "card_type": card.card_type,
+        "frame_type": card.frame_type,
+        "market_rarity": card.market_rarity,
+        "set_code": card.set_code,
+        "source_url": card.source_url,
+    } for card in templates], "count": len(templates)}
+
+
 def allocate_collector_cards(db: Session, order: ShopOrder) -> int:
-    card_set = db.execute(
-        select(CollectorCardSet).where(CollectorCardSet.slug == "h2h-yugioh-64", CollectorCardSet.status == "active")
-    ).scalar_one_or_none()
+    card_set = _get_active_collector_card_set(db)
     if card_set is None:
         return 0
 

@@ -14,6 +14,8 @@ import type {
   CategoryListResponse,
   CheckoutRequest,
   CheckoutResponse,
+  CollectorCardCollectionResponse,
+  CollectorCatalogResponse,
   CreateCartResponse,
   CreateSellerListingRequest,
   CreateSellerListingResponse,
@@ -292,6 +294,20 @@ export function checkoutBlindbox(token: string, payload: CheckoutRequest) {
     token,
     body: payload,
   });
+}
+
+export function listCollectorCatalog(signal?: AbortSignal) {
+  return apiRequest<CollectorCatalogResponse>(
+    "/api/v1/blindboxes/cards/catalog",
+    { signal, cache: "no-store" }
+  );
+}
+
+export function listCollectorCards(token: string) {
+  return apiRequest<CollectorCardCollectionResponse>(
+    "/api/v1/blindboxes/cards/collection",
+    { method: "GET", token, cache: "no-store" }
+  );
 }
 
 export function simulateBlindboxPayment(
