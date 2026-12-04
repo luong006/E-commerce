@@ -338,6 +338,8 @@ textarea:focus-visible {
 }
 
 .h2h-nav-link {
+  position: relative;
+  padding-block: 4px;
   font-size: 13px;
   font-weight: 500;
   color: var(--color-deep-brown);
@@ -347,6 +349,22 @@ textarea:focus-visible {
 
 .h2h-nav-link:hover {
   color: var(--color-champagne);
+}
+
+.h2h-nav-link-active {
+  color: var(--color-obsidian);
+  font-weight: 700;
+}
+
+.h2h-nav-link-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--color-champagne);
 }
 
 .h2h-header-actions {
@@ -380,6 +398,11 @@ textarea:focus-visible {
 .h2h-icon-btn:hover,
 .h2h-account-btn:hover,
 .h2h-cart-btn:hover {
+  border-color: var(--color-champagne);
+  background: var(--color-warm-cream);
+}
+
+.h2h-account-btn-active {
   border-color: var(--color-champagne);
   background: var(--color-warm-cream);
 }
@@ -427,6 +450,12 @@ textarea:focus-visible {
   border-bottom: 1px solid var(--color-sand);
   font-family: var(--font-serif);
   font-size: 18px;
+}
+
+.h2h-mobile-nav-link-active {
+  color: var(--color-obsidian);
+  font-weight: 700;
+  border-bottom-color: var(--color-champagne);
 }
 
 .h2h-mobile-actions {
@@ -590,6 +619,10 @@ textarea:focus-visible {
 
 .h2h-modal-card-wide {
   width: min(860px, calc(100vw - 32px));
+}
+
+.h2h-modal-card-top {
+  z-index: 60;
 }
 
 .h2h-modal-footer {

@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import {
   addBlindboxCartItem,
   ApiError,
@@ -126,6 +127,11 @@ export interface StoreContextValue {
   cartDrawerOpen: boolean;
   setCartDrawerOpen: (open: boolean) => void;
   addToCart: (product: BlindboxProduct, sku: BlindboxSku) => Promise<void>;
+  buyNow: (
+    product: BlindboxProduct,
+    sku: BlindboxSku,
+    quantity?: number
+  ) => Promise<void>;
   updateCartQty: (skuId: string, delta: number) => void;
   removeFromCart: (skuId: string) => void;
   clearCart: () => void;
@@ -170,6 +176,7 @@ export interface StoreContextValue {
   /* Policies */
   activePolicyKey: PolicyKey | null;
   setActivePolicyKey: (key: PolicyKey | null) => void;
+  openPolicy: (key: PolicyKey) => void;
 
   /* Toast / Notice */
   notice: NoticeState | null;
@@ -180,6 +187,7 @@ export interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const token = useSyncExternalStore(
     subscribeTokenChange,
     getStoredToken,
@@ -356,6 +364,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setAuthLoading(true);
       try {
         const res = await loginAccount({ email, password });
+        setUser({
+          user_id: res.user_id,
+          display_name: res.display_name,
+          email: email.trim(),
+          roles: res.roles,
+        });
         setStoredToken(res.access_token);
         setAuthModalOpen(false);
         notify("success", `Chào mừng ${res.display_name} quay trở lại.`);
@@ -385,6 +399,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           email,
           password,
           display_name: displayName,
+        });
+        setUser({
+          user_id: res.user_id,
+          display_name: res.display_name,
+          email: email.trim(),
+          roles: res.roles,
         });
         setStoredToken(res.access_token);
         setAuthModalOpen(false);
@@ -416,8 +436,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     notify("info", "Đã đăng xuất khỏi tài khoản.");
   }, [notify, token]);
 
-  const addToCart = useCallback(
-    async (product: BlindboxProduct, sku: BlindboxSku) => {
+  const requireBlindboxAuth = useCallback((): boolean => {
+    if (!user || !token) {
+      setCartDrawerOpen(false);
+      setAuthModalOpen(true);
+      notify(
+        "info",
+        "Vui lòng đăng nhập hoặc đăng ký để đặt hàng Blindbox"
+      );
+      return false;
+    }
+    return true;
+  }, [notify, token, user]);
+
+  const syncSkuToCart = useCallback(
+    async (
+      product: BlindboxProduct,
+      sku: BlindboxSku,
+      quantity: number
+    ): Promise<boolean> => {
+      if (!requireBlindboxAuth()) {
+        return false;
+      }
+
+      const normalizedQty = Math.max(1, Math.floor(quantity));
+
       try {
         let activeSession = cartSession;
         if (!activeSession) {
@@ -434,7 +477,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           await addBlindboxCartItem(
             activeSession.cartId,
             activeSession.guestToken,
-            { sku_id: sku.id, quantity: 1 }
+            { sku_id: sku.id, quantity: normalizedQty }
           );
         } catch (err) {
           if (err instanceof ApiError && (err.status === 404 || err.status === 401)) {
@@ -448,7 +491,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             await addBlindboxCartItem(
               activeSession.cartId,
               activeSession.guestToken,
-              { sku_id: sku.id, quantity: 1 }
+              { sku_id: sku.id, quantity: normalizedQty }
             );
           } else {
             throw err;
@@ -460,7 +503,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const next = existing
             ? prev.map((item) =>
                 item.skuId === sku.id
-                  ? { ...item, quantity: item.quantity + 1 }
+                  ? { ...item, quantity: item.quantity + normalizedQty }
                   : item
               )
             : [
@@ -472,23 +515,45 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                   skuCode: sku.sku_code,
                   variantLabel: sku.variant_label,
                   priceMinor: sku.price_minor,
-                  quantity: 1,
+                  quantity: normalizedQty,
                 },
               ];
           writeJsonStorage(CART_ITEMS_STORAGE_KEY, next);
           return next;
         });
 
-        setCartDrawerOpen(true);
-        notify("success", `Đã thêm ${product.title} vào giỏ hàng.`);
+        return true;
       } catch (reason) {
         notify(
           "error",
           reason instanceof Error ? reason.message : "Thêm vào giỏ hàng thất bại"
         );
+        return false;
       }
     },
-    [cartSession, notify]
+    [cartSession, notify, requireBlindboxAuth]
+  );
+
+  const addToCart = useCallback(
+    async (product: BlindboxProduct, sku: BlindboxSku) => {
+      const added = await syncSkuToCart(product, sku, 1);
+      if (!added) return;
+      setCartDrawerOpen(true);
+      notify("success", `Đã thêm ${product.title} vào giỏ hàng.`);
+    },
+    [notify, syncSkuToCart]
+  );
+
+  const buyNow = useCallback(
+    async (product: BlindboxProduct, sku: BlindboxSku, quantity = 1) => {
+      const added = await syncSkuToCart(product, sku, quantity);
+      if (!added) return;
+      setCheckoutResult(null);
+      setPaymentStatus(null);
+      setCartDrawerOpen(true);
+      notify("success", `Đã chọn ${product.title} — sẵn sàng thanh toán.`);
+    },
+    [notify, syncSkuToCart]
   );
 
   const updateCartQty = useCallback((skuId: string, delta: number) => {
@@ -524,10 +589,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (
       shippingAddress: Record<string, unknown>
     ): Promise<CheckoutResponse | null> => {
-      if (!token) {
-        setCartDrawerOpen(false);
-        setAuthModalOpen(true);
-        notify("error", "Vui lòng đăng nhập trước khi thanh toán.");
+      if (!requireBlindboxAuth() || !token) {
         return null;
       }
       if (cartItems.length === 0) {
@@ -576,7 +638,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setCheckoutLoading(false);
       }
     },
-    [cartItems, notify, paymentMethod, token]
+    [cartItems, notify, paymentMethod, requireBlindboxAuth, token]
   );
 
   const simulateCheckoutPayment = useCallback(
@@ -709,6 +771,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setAuctionDetail(null);
   }, []);
 
+  const openPolicy = useCallback(
+    (key: PolicyKey) => {
+      setActivePolicyKey(key);
+      router.push(`/policies?tab=${key}`);
+    },
+    [router]
+  );
+
   const cartCount = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
     [cartItems]
@@ -751,6 +821,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cartDrawerOpen,
       setCartDrawerOpen,
       addToCart,
+      buyNow,
       updateCartQty,
       removeFromCart,
       clearCart,
@@ -780,6 +851,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       closeAuctionDetail,
       activePolicyKey,
       setActivePolicyKey,
+      openPolicy,
       notice,
       notify,
       clearNotice,
@@ -807,6 +879,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cartSubtotalMinor,
       cartDrawerOpen,
       addToCart,
+      buyNow,
       updateCartQty,
       removeFromCart,
       clearCart,
@@ -831,6 +904,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       openAuctionDetail,
       closeAuctionDetail,
       activePolicyKey,
+      openPolicy,
       notice,
       notify,
       clearNotice,

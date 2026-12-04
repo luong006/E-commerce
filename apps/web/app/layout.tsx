@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
-import { MotionProvider } from "@/components/motion-primitives";
+import { AppShell } from "@/components/app-shell";
 import "./globals.css";
 
 const playfairDisplay = Playfair_Display({
@@ -35,7 +35,7 @@ export default function RootLayout({
       className={`${playfairDisplay.variable} ${inter.variable}`}
     >
       <body className={inter.className}>
-        <MotionProvider>{children}</MotionProvider>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

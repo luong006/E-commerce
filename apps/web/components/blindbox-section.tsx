@@ -10,6 +10,7 @@ import {
 import Image from "next/image";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
+  AnimatedDrawer,
   AnimatedModal,
   CollectibleCardMotion,
   EditorialReveal,
@@ -23,10 +24,177 @@ import type {
   BlindboxProduct,
   BlindboxSku,
   BuyerOrderItem,
+  CategoryItem,
 } from "@/lib/types";
 
 /* -------------------------------------------------------------------------- */
-/* Shared Preview State (allows zero-prop <BlindboxRevealModal /> in page.tsx)*/
+/* Scoped Responsive Styles (Shopee-style B2C + Playful Premium)              */
+/* -------------------------------------------------------------------------- */
+
+const BLINDBOX_SHOP_STYLES = `
+.h2h-bb-trust-strip {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(182, 152, 115, 0.35);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.h2h-bb-trust-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(250, 247, 242, 0.78);
+  border: 1px solid rgba(215, 200, 180, 0.8);
+}
+
+.h2h-bb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-ivory);
+  border: 1px solid rgba(182, 152, 115, 0.42);
+  box-shadow: 0 10px 28px rgba(44, 35, 28, 0.05);
+}
+
+.h2h-bb-search-wrap {
+  position: relative;
+  flex: 1 1 280px;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+}
+
+.h2h-bb-sort-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.h2h-bb-mobile-filter-btn {
+  display: none;
+}
+
+.h2h-bb-shop-layout {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.h2h-bb-sidebar {
+  position: sticky;
+  top: 96px;
+  border-radius: var(--radius-md);
+  background: var(--color-ivory);
+  border: 1px solid rgba(182, 152, 115, 0.4);
+  padding: 18px;
+  box-shadow: 0 12px 30px rgba(44, 35, 28, 0.05);
+}
+
+.h2h-bb-product-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.h2h-bb-card-media-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: linear-gradient(145deg, #f8e8e0 0%, #ede6f5 100%);
+  cursor: pointer;
+}
+
+.h2h-bb-card-secondary-img {
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+.h2h-bb-card-media-box:hover .h2h-bb-card-secondary-img {
+  opacity: 1;
+}
+
+.h2h-bb-card-actions {
+  margin-top: auto;
+  padding-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.h2h-bb-card-buy-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.h2h-bb-quickview-grid {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 1180px) {
+  .h2h-bb-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .h2h-bb-trust-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .h2h-bb-shop-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .h2h-bb-sidebar {
+    display: none;
+  }
+
+  .h2h-bb-mobile-filter-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 720px) {
+  .h2h-bb-quickview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 580px) {
+  .h2h-bb-trust-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .h2h-bb-product-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .h2h-bb-card-secondary-img {
+    transition: none;
+  }
+}
+`;
+
+/* -------------------------------------------------------------------------- */
+/* Shared Preview State (allows zero-prop <BlindboxRevealModal /> in shell)   */
 /* -------------------------------------------------------------------------- */
 
 let activePreviewProduct: BlindboxProduct | null = null;
@@ -54,29 +222,53 @@ function setSharedPreviewProduct(product: BlindboxProduct | null): void {
 
 const COLLECTED_ORDERS_KEY = "h2h_collected_blindbox_orders";
 
-function readCollectedOrderIds(): string[] {
+function persistCollectedOrderId(orderId: string): string[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(COLLECTED_ORDERS_KEY);
-    return raw ? (JSON.parse(raw) as string[]) : [];
+    const current = raw ? (JSON.parse(raw) as string[]) : [];
+    if (current.includes(orderId)) return current;
+    const next = [...current, orderId];
+    window.localStorage.setItem(COLLECTED_ORDERS_KEY, JSON.stringify(next));
+    return next;
   } catch {
     return [];
   }
 }
 
-function persistCollectedOrderId(orderId: string): string[] {
-  const current = readCollectedOrderIds();
-  if (current.includes(orderId)) return current;
-  const next = [...current, orderId];
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(COLLECTED_ORDERS_KEY, JSON.stringify(next));
-  }
-  return next;
+/* -------------------------------------------------------------------------- */
+/* Formatting, Filtering & Icons                                              */
+/* -------------------------------------------------------------------------- */
+
+type PriceRangeFilter = "all" | "under_200" | "200_to_500" | "over_500";
+type SortOption = "popular" | "price_asc" | "price_desc" | "stock_desc";
+
+interface BlindboxCatalogEntry {
+  key: string;
+  product: BlindboxProduct;
+  sku: BlindboxSku | null;
+  priceMinor: number;
+  availableQty: number;
+  isOutOfStock: boolean;
+  popularityRank: number;
 }
 
-/* -------------------------------------------------------------------------- */
-/* Formatting Helpers                                                         */
-/* -------------------------------------------------------------------------- */
+const PRICE_RANGE_OPTIONS: ReadonlyArray<{
+  value: PriceRangeFilter;
+  label: string;
+}> = [
+  { value: "all", label: "Tất cả mức giá" },
+  { value: "under_200", label: "Dưới 200.000 VND" },
+  { value: "200_to_500", label: "200.000 – 500.000 VND" },
+  { value: "over_500", label: "Trên 500.000 VND" },
+];
+
+const SORT_OPTIONS: ReadonlyArray<{ value: SortOption; label: string }> = [
+  { value: "popular", label: "Phổ biến" },
+  { value: "price_asc", label: "Giá tăng dần" },
+  { value: "price_desc", label: "Giá giảm dần" },
+  { value: "stock_desc", label: "Tồn kho nhiều" },
+];
 
 function formatSealCondition(value: string): string {
   const normalized = value.toLowerCase();
@@ -91,7 +283,11 @@ function formatSealCondition(value: string): string {
 
 function formatRandomnessType(value: string): string {
   const normalized = value.toLowerCase();
-  if (normalized.includes("blind") || normalized.includes("uniform")) {
+  if (
+    normalized.includes("blind") ||
+    normalized.includes("uniform") ||
+    normalized.includes("random")
+  ) {
     return `Ngẫu nhiên chuẩn Blindbox (${value})`;
   }
   if (normalized.includes("weight") || normalized.includes("tier")) {
@@ -128,6 +324,41 @@ function formatDisclosureEntries(
   }));
 }
 
+function matchesPriceRange(priceMinor: number, range: PriceRangeFilter): boolean {
+  switch (range) {
+    case "under_200":
+      return priceMinor > 0 && priceMinor < 200_000;
+    case "200_to_500":
+      return priceMinor >= 200_000 && priceMinor <= 500_000;
+    case "over_500":
+      return priceMinor > 500_000;
+    case "all":
+    default:
+      return true;
+  }
+}
+
+function productMatchesCategory(
+  product: BlindboxProduct,
+  category: CategoryItem
+): boolean {
+  const catSlug = category.slug.toLowerCase();
+  const catName = category.name.toLowerCase();
+  if (catSlug === "blindbox" || catName === "blindbox") {
+    return true;
+  }
+  const haystack = [
+    product.title,
+    product.slug,
+    product.series_name,
+    product.description,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(catSlug) || haystack.includes(catName);
+}
+
 function HeartIcon({ filled }: { filled: boolean }) {
   return (
     <svg
@@ -142,6 +373,62 @@ function HeartIcon({ filled }: { filled: boolean }) {
       aria-hidden="true"
     >
       <path d="M12 20.5s-7-4.35-9.2-8.4C1.2 9.15 2.7 5.5 6.3 5.05c2-.25 3.85.75 4.95 2.2.25.32.5.65.75.95.25-.3.5-.63.75-.95 1.1-1.45 2.95-2.45 4.95-2.2 3.6.45 5.1 4.1 3.5 7.05-2.2 4.05-9.2 8.4-9.2 8.4Z" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
+function FilterIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z" />
+    </svg>
+  );
+}
+
+function ShieldCheckIcon() {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3Z" />
+      <path d="m9 12 2 2 4-4" />
     </svg>
   );
 }
@@ -948,6 +1235,777 @@ export function BlindboxRevealModal({
 }
 
 /* -------------------------------------------------------------------------- */
+/* Quick View & Probability Disclosure Modal                                  */
+/* -------------------------------------------------------------------------- */
+
+function BlindboxQuickViewModal({
+  product,
+  initialSkuId,
+  onClose,
+  onPreviewUnbox,
+}: {
+  product: BlindboxProduct | null;
+  initialSkuId: string | null;
+  onClose: () => void;
+  onPreviewUnbox: (product: BlindboxProduct) => void;
+}) {
+  const { addToCart, buyNow, isWishlisted, toggleWishlist } = useStore();
+  const [selectedSkuId, setSelectedSkuId] = useState<string | null>(initialSkuId);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [quantity, setQuantity] = useState(1);
+  const [actionMode, setActionMode] = useState<"cart" | "buy" | null>(null);
+
+  const activeSku = useMemo(() => {
+    if (!product || product.skus.length === 0) return null;
+    return (
+      product.skus.find((item) => item.id === selectedSkuId) ?? product.skus[0]
+    );
+  }, [product, selectedSkuId]);
+
+  const media = useMemo(() => {
+    if (!product) return null;
+    return resolveBlindboxMedia({
+      slug: product.slug,
+      title: product.title,
+      seriesName: product.series_name,
+      description: product.description,
+    });
+  }, [product]);
+
+  const disclosureEntries = useMemo(
+    () => (product ? formatDisclosureEntries(product.randomness_disclosure) : []),
+    [product]
+  );
+
+  const available = Math.max(activeSku?.available_quantity ?? 0, 0);
+  const isOutOfStock =
+    !activeSku || available < 1 || activeSku.status === "inactive";
+  const clampedQty = isOutOfStock ? 1 : Math.min(Math.max(quantity, 1), available);
+  const wishlistKey = activeSku
+    ? `blindbox:${activeSku.id}`
+    : product
+      ? `blindbox:${product.id}`
+      : "";
+  const wishlisted = wishlistKey ? isWishlisted(wishlistKey) : false;
+
+  const activePhoto =
+    media && media.gallery.length > 0
+      ? media.gallery[galleryIndex % media.gallery.length]
+      : media?.primary ?? SITE_MEDIA.collections.blindbox;
+
+  async function handleQuickAdd() {
+    if (!product || !activeSku || isOutOfStock || actionMode) return;
+    setActionMode("cart");
+    try {
+      await addToCart(product, activeSku);
+    } finally {
+      setActionMode(null);
+    }
+  }
+
+  async function handleQuickBuy() {
+    if (!product || !activeSku || isOutOfStock || actionMode) return;
+    setActionMode("buy");
+    try {
+      await buyNow(product, activeSku, clampedQty);
+      onClose();
+    } finally {
+      setActionMode(null);
+    }
+  }
+
+  return (
+    <AnimatedModal
+      open={Boolean(product)}
+      onClose={onClose}
+      className="h2h-modal-card h2h-modal-card-wide"
+      ariaLabel="Xem nhanh và công khai xác suất Blindbox"
+    >
+      {product && media && (
+        <div>
+          <div className="h2h-modal-header">
+            <div>
+              <span className="h2h-eyebrow">
+                H2H MALL · XEM NHANH & CÔNG KHAI TỶ LỆ
+              </span>
+              <h2 className="h2h-modal-title">{product.title}</h2>
+              <p className="h2h-modal-subtitle">
+                Series: <strong>{product.series_name || "Hype2Hand Studio"}</strong>
+                {activeSku ? ` · Mã SKU: ${activeSku.sku_code}` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="h2h-close-btn"
+              onClick={onClose}
+              aria-label="Đóng xem nhanh sản phẩm"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="h2h-bb-quickview-grid">
+            {/* Gallery */}
+            <div style={{ display: "grid", gap: "10px" }}>
+              <div
+                style={{
+                  position: "relative",
+                  width: "100%",
+                  aspectRatio: "4 / 3",
+                  borderRadius: "var(--radius-md)",
+                  overflow: "hidden",
+                  border: "1px solid var(--color-sand)",
+                  background: "var(--color-warm-cream)",
+                }}
+              >
+                <Image
+                  src={activePhoto.src}
+                  alt={activePhoto.alt}
+                  fill
+                  sizes="(max-width: 720px) 100vw, 380px"
+                  quality={85}
+                  style={{ objectFit: "cover" }}
+                />
+              </div>
+
+              {media.gallery.length > 1 && (
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  {media.gallery.map((photo, idx) => {
+                    const active = idx === galleryIndex % media.gallery.length;
+                    return (
+                      <button
+                        key={`${photo.src}-${idx}`}
+                        type="button"
+                        onClick={() => setGalleryIndex(idx)}
+                        aria-label={`Xem ảnh ${idx + 1} của ${product.title}`}
+                        style={{
+                          position: "relative",
+                          width: "68px",
+                          height: "54px",
+                          padding: 0,
+                          borderRadius: "var(--radius-sm)",
+                          overflow: "hidden",
+                          border: active
+                            ? "2px solid var(--color-obsidian)"
+                            : "1px solid var(--color-sand)",
+                          cursor: "pointer",
+                          background: "var(--color-warm-cream)",
+                        }}
+                      >
+                        <Image
+                          src={photo.src}
+                          alt={photo.alt}
+                          fill
+                          sizes="68px"
+                          quality={75}
+                          style={{ objectFit: "cover" }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Commercial Details + Randomness Table */}
+            <div style={{ display: "grid", gap: "14px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                }}
+              >
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  <span
+                    className="h2h-badge"
+                    style={{
+                      background: "var(--color-obsidian)",
+                      color: "var(--color-champagne)",
+                      borderColor: "var(--color-obsidian)",
+                    }}
+                  >
+                    H2H Mall
+                  </span>
+                  <span className="h2h-badge h2h-badge-limited">Limited</span>
+                  <span
+                    className={
+                      isOutOfStock
+                        ? "h2h-badge h2h-badge-sold"
+                        : "h2h-badge h2h-badge-live"
+                    }
+                  >
+                    {isOutOfStock ? "Hết hàng" : "Original Seal"}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  className="h2h-pill"
+                  onClick={() =>
+                    toggleWishlist(
+                      wishlistKey,
+                      activeSku
+                        ? `${product.title} (${activeSku.sku_code})`
+                        : product.title
+                    )
+                  }
+                  aria-pressed={wishlisted}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "6px 12px",
+                    color: wishlisted ? "#9e3e2c" : "var(--color-obsidian)",
+                    borderColor: wishlisted ? "#9e3e2c" : "var(--color-sand)",
+                  }}
+                >
+                  <HeartIcon filled={wishlisted} />
+                  <span>{wishlisted ? "Đã thích" : "Yêu thích"}</span>
+                </button>
+              </div>
+
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "14px",
+                  color: "var(--color-deep-brown)",
+                  lineHeight: 1.6,
+                }}
+              >
+                {product.description}
+              </p>
+
+              {/* Price & Inventory Summary */}
+              {activeSku && (
+                <div
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: "var(--radius-sm)",
+                    background: "var(--color-warm-cream)",
+                    border: "1px solid var(--color-sand)",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "12px",
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        fontSize: "11px",
+                        fontWeight: 700,
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase",
+                        color: "var(--color-taupe)",
+                      }}
+                    >
+                      Giá niêm yết B2C
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "24px",
+                        fontWeight: 700,
+                        color: "var(--color-obsidian)",
+                      }}
+                    >
+                      {formatVnd(activeSku.price_minor)}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div
+                      style={{
+                        fontSize: "13px",
+                        fontWeight: 700,
+                        color: isOutOfStock
+                          ? "var(--status-danger)"
+                          : "var(--status-success)",
+                      }}
+                    >
+                      {isOutOfStock
+                        ? "Tạm hết hàng"
+                        : `Còn ${available} hộp khả dụng`}
+                    </div>
+                    <div style={{ fontSize: "12px", color: "var(--color-taupe)" }}>
+                      {activeSku.variant_label || "Phiên bản Tiêu chuẩn"} ·{" "}
+                      {activeSku.sku_code}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Variant Selector when product has multiple SKUs */}
+              {product.skus.length > 1 && (
+                <div style={{ display: "grid", gap: "6px" }}>
+                  <span className="h2h-field-label">Chọn phiên bản / SKU:</span>
+                  <div className="h2h-pill-row">
+                    {product.skus.map((item) => {
+                      const active = activeSku?.id === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={
+                            active ? "h2h-pill h2h-pill-active" : "h2h-pill"
+                          }
+                          onClick={() => {
+                            setSelectedSkuId(item.id);
+                            setQuantity(1);
+                          }}
+                        >
+                          {item.variant_label || item.sku_code} ·{" "}
+                          {formatVnd(item.price_minor)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Randomness Disclosure Spec Table */}
+              <div
+                style={{
+                  borderRadius: "var(--radius-sm)",
+                  border: "1px solid rgba(182, 152, 115, 0.55)",
+                  background:
+                    "linear-gradient(135deg, rgba(248, 232, 224, 0.5) 0%, rgba(236, 229, 246, 0.5) 100%)",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    padding: "9px 12px",
+                    background: "rgba(44, 35, 28, 0.06)",
+                    borderBottom: "1px solid rgba(182, 152, 115, 0.35)",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    letterSpacing: "0.08em",
+                    textTransform: "uppercase",
+                    color: "var(--color-deep-brown)",
+                  }}
+                >
+                  Bảng thông số Công khai Tính ngẫu nhiên & Niêm phong
+                </div>
+                <table
+                  style={{
+                    width: "100%",
+                    borderCollapse: "collapse",
+                    fontSize: "13px",
+                  }}
+                >
+                  <tbody>
+                    <tr style={{ borderBottom: "1px solid rgba(215, 200, 180, 0.65)" }}>
+                      <td
+                        style={{
+                          padding: "8px 12px",
+                          color: "var(--color-taupe)",
+                          width: "44%",
+                        }}
+                      >
+                        Tình trạng seal
+                      </td>
+                      <td style={{ padding: "8px 12px", fontWeight: 600 }}>
+                        {formatSealCondition(product.seal_condition)}
+                      </td>
+                    </tr>
+                    <tr style={{ borderBottom: "1px solid rgba(215, 200, 180, 0.65)" }}>
+                      <td style={{ padding: "8px 12px", color: "var(--color-taupe)" }}>
+                        Cơ chế ngẫu nhiên
+                      </td>
+                      <td style={{ padding: "8px 12px", fontWeight: 600 }}>
+                        {formatRandomnessType(product.randomness_type)}
+                      </td>
+                    </tr>
+                    <tr
+                      style={{
+                        borderBottom:
+                          disclosureEntries.length > 0
+                            ? "1px solid rgba(215, 200, 180, 0.65)"
+                            : "none",
+                      }}
+                    >
+                      <td style={{ padding: "8px 12px", color: "var(--color-taupe)" }}>
+                        Khả năng trùng lặp
+                      </td>
+                      <td style={{ padding: "8px 12px", fontWeight: 600 }}>
+                        {product.duplicates_possible
+                          ? "Có thể trùng khi mua lẻ"
+                          : "Không trùng lặp"}
+                      </td>
+                    </tr>
+                    {disclosureEntries.map((entry, idx) => (
+                      <tr
+                        key={entry.label}
+                        style={{
+                          borderBottom:
+                            idx < disclosureEntries.length - 1
+                              ? "1px solid rgba(215, 200, 180, 0.65)"
+                              : "none",
+                        }}
+                      >
+                        <td
+                          style={{
+                            padding: "8px 12px",
+                            color: "var(--color-taupe)",
+                            textTransform: "capitalize",
+                          }}
+                        >
+                          {entry.label}
+                        </td>
+                        <td style={{ padding: "8px 12px", fontWeight: 600 }}>
+                          {entry.value}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Quantity & Purchase Actions */}
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: "10px",
+                  marginTop: "4px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    border: "1px solid var(--color-sand)",
+                    borderRadius: "var(--radius-sm)",
+                    background: "var(--color-ivory)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-label="Giảm số lượng"
+                    disabled={isOutOfStock || clampedQty <= 1}
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    style={{
+                      width: "36px",
+                      height: "42px",
+                      border: 0,
+                      background: "transparent",
+                      cursor: "pointer",
+                      fontWeight: 700,
+                    }}
+                  >
+                    −
+                  </button>
+                  <span
+                    style={{
+                      minWidth: "32px",
+                      textAlign: "center",
+                      fontSize: "14px",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {clampedQty}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Tăng số lượng"
+                    disabled={isOutOfStock || clampedQty >= available}
+                    onClick={() =>
+                      setQuantity((q) => Math.min(available, q + 1))
+                    }
+                    style={{
+                      width: "36px",
+                      height: "42px",
+                      border: 0,
+                      background: "transparent",
+                      cursor: "pointer",
+                      fontWeight: 700,
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className="h2h-btn h2h-btn-outline"
+                  disabled={isOutOfStock || actionMode !== null}
+                  onClick={() => void handleQuickAdd()}
+                  style={{ flex: "1 1 130px" }}
+                >
+                  {actionMode === "cart" ? "Đang thêm..." : "Thêm vào giỏ"}
+                </button>
+
+                <button
+                  type="button"
+                  className="h2h-btn h2h-btn-obsidian"
+                  disabled={isOutOfStock || actionMode !== null}
+                  onClick={() => void handleQuickBuy()}
+                  style={{ flex: "1 1 130px" }}
+                >
+                  {actionMode === "buy" ? "Đang chuyển..." : "Mua ngay"}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                }}
+              >
+                <span style={{ fontSize: "12px", color: "var(--color-taupe)" }}>
+                  Giữ tồn kho 30 phút khi tạo đơn · Thanh toán 5 cổng VN.
+                </span>
+                <button
+                  type="button"
+                  className="h2h-text-action"
+                  onClick={() => {
+                    onClose();
+                    onPreviewUnbox(product);
+                  }}
+                >
+                  Xem trước hiệu ứng Mở hộp →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </AnimatedModal>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Reusable Filter Controls (Desktop Sidebar + Mobile AnimatedDrawer)         */
+/* -------------------------------------------------------------------------- */
+
+function BlindboxFilterControls({
+  seriesOptions,
+  categoryOptions,
+  selectedSeries,
+  selectedCategory,
+  priceRange,
+  inStockOnly,
+  activeFilterCount,
+  onSelectSeries,
+  onSelectCategory,
+  onSelectPriceRange,
+  onToggleInStock,
+  onReset,
+}: {
+  seriesOptions: Array<{ name: string; count: number }>;
+  categoryOptions: Array<{ id: string; name: string; count: number }>;
+  selectedSeries: string;
+  selectedCategory: string;
+  priceRange: PriceRangeFilter;
+  inStockOnly: boolean;
+  activeFilterCount: number;
+  onSelectSeries: (value: string) => void;
+  onSelectCategory: (value: string) => void;
+  onSelectPriceRange: (value: PriceRangeFilter) => void;
+  onToggleInStock: (checked: boolean) => void;
+  onReset: () => void;
+}) {
+  return (
+    <div style={{ display: "grid", gap: "18px" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "8px",
+          paddingBottom: "10px",
+          borderBottom: "1px solid var(--color-sand)",
+        }}
+      >
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            fontSize: "13px",
+            fontWeight: 700,
+            letterSpacing: "0.06em",
+            textTransform: "uppercase",
+            color: "var(--color-obsidian)",
+          }}
+        >
+          <FilterIcon />
+          <span>Bộ lọc Sản phẩm</span>
+        </div>
+        {activeFilterCount > 0 && (
+          <button type="button" className="h2h-text-action" onClick={onReset}>
+            Xóa bộ lọc ({activeFilterCount})
+          </button>
+        )}
+      </div>
+
+      {/* Series Filter */}
+      <div style={{ display: "grid", gap: "8px" }}>
+        <div className="h2h-field-label">Series Blindbox</div>
+        <div style={{ display: "grid", gap: "6px" }}>
+          <button
+            type="button"
+            className={
+              selectedSeries === "all" ? "h2h-pill h2h-pill-active" : "h2h-pill"
+            }
+            style={{
+              textAlign: "left",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+            onClick={() => onSelectSeries("all")}
+          >
+            <span>Tất cả Series</span>
+            <span style={{ fontSize: "11px", opacity: 0.8 }}>
+              {seriesOptions.reduce((sum, item) => sum + item.count, 0)}
+            </span>
+          </button>
+          {seriesOptions.map((series) => {
+            const active = selectedSeries === series.name;
+            return (
+              <button
+                key={series.name}
+                type="button"
+                className={active ? "h2h-pill h2h-pill-active" : "h2h-pill"}
+                style={{
+                  textAlign: "left",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+                onClick={() => onSelectSeries(series.name)}
+              >
+                <span>{series.name}</span>
+                <span style={{ fontSize: "11px", opacity: 0.8 }}>
+                  {series.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Category Filter */}
+      {categoryOptions.length > 0 && (
+        <div style={{ display: "grid", gap: "8px" }}>
+          <div className="h2h-field-label">Danh mục</div>
+          <div style={{ display: "grid", gap: "6px" }}>
+            <button
+              type="button"
+              className={
+                selectedCategory === "all"
+                  ? "h2h-pill h2h-pill-active"
+                  : "h2h-pill"
+              }
+              style={{ textAlign: "left" }}
+              onClick={() => onSelectCategory("all")}
+            >
+              Tất cả Danh mục
+            </button>
+            {categoryOptions.map((cat) => {
+              const active = selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={active ? "h2h-pill h2h-pill-active" : "h2h-pill"}
+                  style={{
+                    textAlign: "left",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                  onClick={() => onSelectCategory(cat.id)}
+                >
+                  <span>{cat.name}</span>
+                  <span style={{ fontSize: "11px", opacity: 0.8 }}>
+                    {cat.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Price Range Filter */}
+      <div style={{ display: "grid", gap: "8px" }}>
+        <div className="h2h-field-label">Khoảng giá</div>
+        <div style={{ display: "grid", gap: "6px" }}>
+          {PRICE_RANGE_OPTIONS.map((opt) => {
+            const active = priceRange === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                className={active ? "h2h-pill h2h-pill-active" : "h2h-pill"}
+                style={{ textAlign: "left" }}
+                onClick={() => onSelectPriceRange(opt.value)}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Availability Toggle */}
+      <div
+        style={{
+          paddingTop: "10px",
+          borderTop: "1px solid var(--color-sand)",
+          display: "grid",
+          gap: "10px",
+        }}
+      >
+        <label
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "10px",
+            cursor: "pointer",
+            fontSize: "13px",
+            fontWeight: 600,
+            color: "var(--color-deep-brown)",
+          }}
+        >
+          <span>Chỉ hiện còn hàng</span>
+          <input
+            type="checkbox"
+            checked={inStockOnly}
+            onChange={(e) => onToggleInStock(e.target.checked)}
+            style={{
+              width: "18px",
+              height: "18px",
+              accentColor: "var(--color-obsidian)",
+              cursor: "pointer",
+            }}
+          />
+        </label>
+
+        <button
+          type="button"
+          className="h2h-btn h2h-btn-outline h2h-btn-full"
+          onClick={onReset}
+          disabled={activeFilterCount === 0}
+        >
+          Xóa bộ lọc
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* Blindbox Section (`BlindboxSection`, id="blindbox")                        */
 /* -------------------------------------------------------------------------- */
 
@@ -958,12 +2016,16 @@ export interface BlindboxSectionProps {
 export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
   const {
     blindboxes,
+    categories,
     loadingCatalog,
     user,
     buyerOrders,
     cartCount,
+    searchQuery,
+    setSearchQuery,
     setCartDrawerOpen,
     addToCart,
+    buyNow,
     setRevealOrder,
     isWishlisted,
     toggleWishlist,
@@ -971,7 +2033,21 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
 
   const prefersReduced = useReducedMotion();
   const [featuredIndex, setFeaturedIndex] = useState(0);
-  const [addingSkuId, setAddingSkuId] = useState<string | null>(null);
+  const [selectedSeries, setSelectedSeries] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [priceRange, setPriceRange] = useState<PriceRangeFilter>("all");
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<SortOption>("popular");
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+
+  const [pendingAction, setPendingAction] = useState<{
+    skuId: string;
+    mode: "cart" | "buy";
+  } | null>(null);
+  const [quickViewState, setQuickViewState] = useState<{
+    product: BlindboxProduct;
+    skuId: string | null;
+  } | null>(null);
 
   const paidOrders = useMemo(
     () => buyerOrders.filter((order) => order.payment_status === "paid"),
@@ -990,6 +2066,156 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
         description: featuredProduct.description,
       }).primary
     : SITE_MEDIA.collections.blindbox;
+
+  // Flatten real blindbox products + SKUs into high-density commercial cards
+  const catalogEntries = useMemo<BlindboxCatalogEntry[]>(() => {
+    const entries: BlindboxCatalogEntry[] = [];
+    blindboxes.forEach((product, pIdx) => {
+      if (product.skus.length === 0) {
+        entries.push({
+          key: product.id,
+          product,
+          sku: null,
+          priceMinor: 0,
+          availableQty: 0,
+          isOutOfStock: true,
+          popularityRank: pIdx * 100,
+        });
+        return;
+      }
+      product.skus.forEach((sku, sIdx) => {
+        const availableQty = Math.max(sku.available_quantity ?? 0, 0);
+        const isOutOfStock = availableQty < 1 || sku.status === "inactive";
+        entries.push({
+          key: `${product.id}:${sku.id}`,
+          product,
+          sku,
+          priceMinor: sku.price_minor,
+          availableQty,
+          isOutOfStock,
+          popularityRank: pIdx * 100 + sIdx,
+        });
+      });
+    });
+    return entries;
+  }, [blindboxes]);
+
+  // Dynamic Series options from real `blindboxes`
+  const seriesOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    catalogEntries.forEach((entry) => {
+      const label = entry.product.series_name?.trim() || "Phiên bản Tuyển chọn";
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    });
+    return Array.from(counts.entries()).map(([name, count]) => ({
+      name,
+      count,
+    }));
+  }, [catalogEntries]);
+
+  // Dynamic Category options from real `categories` + `blindboxes`
+  const categoryOptions = useMemo(() => {
+    return categories
+      .map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        count: catalogEntries.filter((entry) =>
+          productMatchesCategory(entry.product, cat)
+        ).length,
+      }))
+      .filter((item) => item.count > 0);
+  }, [catalogEntries, categories]);
+
+  const activeCategoryObj = useMemo(
+    () => categories.find((cat) => cat.id === selectedCategory) ?? null,
+    [categories, selectedCategory]
+  );
+
+  // Filter + Sort pipeline
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = catalogEntries.filter((entry) => {
+      const seriesLabel =
+        entry.product.series_name?.trim() || "Phiên bản Tuyển chọn";
+      if (selectedSeries !== "all" && seriesLabel !== selectedSeries) {
+        return false;
+      }
+      if (
+        activeCategoryObj &&
+        !productMatchesCategory(entry.product, activeCategoryObj)
+      ) {
+        return false;
+      }
+      if (!matchesPriceRange(entry.priceMinor, priceRange)) {
+        return false;
+      }
+      if (inStockOnly && entry.isOutOfStock) {
+        return false;
+      }
+      if (q) {
+        const haystack = [
+          entry.product.title,
+          entry.product.series_name,
+          entry.product.description,
+          entry.product.slug,
+          entry.sku?.sku_code,
+          entry.sku?.variant_label,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (sortBy === "price_asc") {
+        return a.priceMinor - b.priceMinor || a.popularityRank - b.popularityRank;
+      }
+      if (sortBy === "price_desc") {
+        return b.priceMinor - a.priceMinor || a.popularityRank - b.popularityRank;
+      }
+      if (sortBy === "stock_desc") {
+        return (
+          b.availableQty - a.availableQty || a.popularityRank - b.popularityRank
+        );
+      }
+      // "popular": in-stock items prioritized first, then catalog order
+      if (a.isOutOfStock !== b.isOutOfStock) {
+        return a.isOutOfStock ? 1 : -1;
+      }
+      return a.popularityRank - b.popularityRank;
+    });
+    return sorted;
+  }, [
+    activeCategoryObj,
+    catalogEntries,
+    inStockOnly,
+    priceRange,
+    searchQuery,
+    selectedSeries,
+    sortBy,
+  ]);
+
+  const activeFilterCount =
+    (selectedSeries !== "all" ? 1 : 0) +
+    (selectedCategory !== "all" ? 1 : 0) +
+    (priceRange !== "all" ? 1 : 0) +
+    (inStockOnly ? 1 : 0) +
+    (searchQuery.trim() ? 1 : 0);
+
+  function resetFilters() {
+    setSearchQuery("");
+    setSelectedSeries("all");
+    setSelectedCategory("all");
+    setPriceRange("all");
+    setInStockOnly(false);
+    setSortBy("popular");
+  }
 
   function triggerPreview(product?: BlindboxProduct | null) {
     const target = product ?? featuredProduct ?? blindboxes[0] ?? null;
@@ -1014,28 +2240,33 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
     );
   }
 
-  function handleBuyNowScroll() {
+  function handleScrollToMallGrid() {
     if (typeof document !== "undefined") {
       document
-        .getElementById("blindbox-series-grid")
-        ?.scrollIntoView({ behavior: "smooth" });
-    }
-  }
-
-  function handleScrollToMarketplace() {
-    if (typeof document !== "undefined") {
-      document
-        .getElementById("marketplace")
+        .getElementById("blindbox-mall-grid")
         ?.scrollIntoView({ behavior: "smooth" });
     }
   }
 
   async function handleAddSku(product: BlindboxProduct, sku: BlindboxSku) {
-    setAddingSkuId(sku.id);
+    setPendingAction({ skuId: sku.id, mode: "cart" });
     try {
       await addToCart(product, sku);
     } finally {
-      setAddingSkuId((current) => (current === sku.id ? null : current));
+      setPendingAction((current) =>
+        current?.skuId === sku.id ? null : current
+      );
+    }
+  }
+
+  async function handleBuyNowSku(product: BlindboxProduct, sku: BlindboxSku) {
+    setPendingAction({ skuId: sku.id, mode: "buy" });
+    try {
+      await buyNow(product, sku, 1);
+    } finally {
+      setPendingAction((current) =>
+        current?.skuId === sku.id ? null : current
+      );
     }
   }
 
@@ -1044,24 +2275,27 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
       className="h2h-section"
       id="blindbox"
       style={{
+        paddingTop: "clamp(28px, 4vw, 44px)",
         background:
-          "linear-gradient(180deg, #faf7f2 0%, #f8ede8 38%, #f3ede2 100%)",
+          "linear-gradient(180deg, #faf7f2 0%, #f8ede8 34%, #f3ede2 100%)",
         color: "var(--color-obsidian)",
       }}
     >
+      <style>{BLINDBOX_SHOP_STYLES}</style>
+
       <div className="h2h-container">
-        {/* 03A. Playful Premium Hero Banner */}
+        {/* 1. Playful Premium Mall Header Banner & Trust Commitment Strip */}
         <EditorialReveal>
           <div
             style={{
               position: "relative",
               overflow: "hidden",
               borderRadius: "var(--radius-lg)",
-              border: "1px solid rgba(182, 152, 115, 0.42)",
+              border: "1px solid rgba(182, 152, 115, 0.45)",
               background:
-                "linear-gradient(135deg, #faf7f2 0%, #f8e7e0 46%, #ece5f6 100%)",
-              padding: "clamp(24px, 4vw, 48px)",
-              boxShadow: "0 20px 50px rgba(44, 35, 28, 0.07)",
+                "linear-gradient(135deg, #faf7f2 0%, #f8e7e0 48%, #ece5f6 100%)",
+              padding: "clamp(20px, 3.2vw, 34px)",
+              boxShadow: "0 18px 46px rgba(44, 35, 28, 0.07)",
             }}
           >
             {/* Subtle pastel atmospheric orbs */}
@@ -1071,8 +2305,8 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                 position: "absolute",
                 top: "-60px",
                 right: "-40px",
-                width: "260px",
-                height: "260px",
+                width: "240px",
+                height: "240px",
                 borderRadius: "50%",
                 background:
                   "radial-gradient(circle, rgba(215, 186, 224, 0.35) 0%, rgba(215, 186, 224, 0) 70%)",
@@ -1085,8 +2319,8 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                 position: "absolute",
                 bottom: "-70px",
                 left: "20%",
-                width: "240px",
-                height: "240px",
+                width: "220px",
+                height: "220px",
                 borderRadius: "50%",
                 background:
                   "radial-gradient(circle, rgba(244, 208, 184, 0.38) 0%, rgba(244, 208, 184, 0) 70%)",
@@ -1100,63 +2334,67 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                 position: "relative",
                 zIndex: 1,
                 alignItems: "center",
-                gap: "var(--space-32)",
+                gap: "var(--space-24)",
               }}
             >
-              <div style={{ display: "grid", gap: "var(--space-16)" }}>
-                <span className="h2h-eyebrow">
-                  03 · BLINDBOX STUDIO · PLAYFUL PREMIUM
-                </span>
-                <h2
+              <div style={{ display: "grid", gap: "12px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                  <span
+                    className="h2h-badge"
+                    style={{
+                      background: "var(--color-obsidian)",
+                      color: "var(--color-champagne)",
+                      borderColor: "var(--color-obsidian)",
+                    }}
+                  >
+                    H2H Mall
+                  </span>
+                  <span className="h2h-eyebrow">
+                    BLINDBOX B2C · PLAYFUL PREMIUM
+                  </span>
+                </div>
+
+                <h1
                   className="h2h-serif"
                   style={{
                     margin: 0,
-                    fontSize: "clamp(32px, 4.4vw, 52px)",
+                    fontSize: "clamp(28px, 4vw, 44px)",
                     fontWeight: 600,
                     lineHeight: 1.08,
                     letterSpacing: "-0.02em",
                   }}
                 >
-                  Mystery Box Series
-                </h2>
+                  Sàn Blindbox Nguyên Seal
+                </h1>
+
                 <p
-                  className="h2h-serif"
                   style={{
                     margin: 0,
-                    fontSize: "clamp(18px, 2vw, 22px)",
                     color: "var(--color-deep-brown)",
-                  }}
-                >
-                  Mở hộp Tuyển chọn — Chuẩn Nguyên Seal
-                </p>
-                <p
-                  style={{
-                    margin: 0,
-                    color: "var(--color-taupe)",
-                    maxWidth: "520px",
+                    maxWidth: "540px",
                     fontSize: "15px",
                   }}
                 >
-                  Bộ sưu tập Blindbox chính hãng công khai rõ ràng tỷ lệ phân
-                  bổ, tình trạng seal và khả năng trùng lặp trước khi bạn thêm
-                  vào giỏ hàng.
+                  Chọn nhanh từng hộp Blindbox B2C chính hãng do Hype2Hand đóng
+                  gói — minh bạch mã SKU, tồn kho thực tế, tỷ lệ ngẫu nhiên và
+                  thanh toán 5 cổng Việt Nam.
                 </p>
 
                 <div
                   style={{
                     display: "flex",
                     flexWrap: "wrap",
-                    gap: "12px",
-                    marginTop: "var(--space-8)",
+                    gap: "10px",
+                    marginTop: "4px",
                   }}
                 >
                   <LuxuryButtonMotion>
                     <button
                       type="button"
                       className="h2h-btn h2h-btn-obsidian"
-                      onClick={handleBuyNowScroll}
+                      onClick={handleScrollToMallGrid}
                     >
-                      Khám phá Series →
+                      Mua sắm Blindbox ↓
                     </button>
                   </LuxuryButtonMotion>
 
@@ -1167,7 +2405,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                         className="h2h-btn h2h-btn-champagne"
                         onClick={() => setRevealOrder(paidOrders[0])}
                       >
-                        Mở hộp Đơn hàng của bạn
+                        Mở hộp Đơn hàng ({paidOrders.length})
                       </button>
                     </LuxuryButtonMotion>
                   ) : (
@@ -1175,7 +2413,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                       type="button"
                       className="h2h-btn h2h-btn-outline"
                       style={{
-                        background: "rgba(250, 247, 242, 0.72)",
+                        background: "rgba(250, 247, 242, 0.78)",
                         borderColor: "rgba(182, 152, 115, 0.65)",
                       }}
                       onClick={() => triggerPreview(featuredProduct)}
@@ -1185,17 +2423,16 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                   )}
                 </div>
 
-                {/* Series Carousel Indicator */}
                 {blindboxes.length > 0 && (
                   <div
                     style={{
                       display: "flex",
                       alignItems: "center",
-                      gap: "12px",
-                      marginTop: "var(--space-8)",
+                      gap: "10px",
+                      marginTop: "4px",
                       fontSize: "12px",
                       fontWeight: 600,
-                      letterSpacing: "0.1em",
+                      letterSpacing: "0.08em",
                       color: "var(--color-taupe)",
                     }}
                   >
@@ -1207,7 +2444,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                       aria-hidden="true"
                       style={{
                         display: "inline-block",
-                        width: "36px",
+                        width: "28px",
                         height: "1px",
                         background: "var(--color-champagne)",
                       }}
@@ -1220,7 +2457,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                         <button
                           type="button"
                           className="h2h-pill"
-                          style={{ padding: "4px 10px", fontSize: "12px" }}
+                          style={{ padding: "3px 9px", fontSize: "12px" }}
                           aria-label="Series trước"
                           onClick={() =>
                             setFeaturedIndex(
@@ -1235,7 +2472,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                         <button
                           type="button"
                           className="h2h-pill"
-                          style={{ padding: "4px 10px", fontSize: "12px" }}
+                          style={{ padding: "3px 9px", fontSize: "12px" }}
                           aria-label="Series tiếp theo"
                           onClick={() =>
                             setFeaturedIndex(
@@ -1251,13 +2488,13 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                 )}
               </div>
 
-              {/* Hero Studio Artwork */}
+              {/* Studio Featured Visual (NO priority) */}
               <motion.div
                 key={featuredMedia.src}
                 initial={
                   prefersReduced
                     ? { opacity: 1, scale: 1 }
-                    : { opacity: 0.7, scale: 0.96 }
+                    : { opacity: 0.72, scale: 0.97 }
                 }
                 animate={{ opacity: 1, scale: 1 }}
                 transition={
@@ -1268,481 +2505,700 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                 style={{
                   position: "relative",
                   width: "100%",
-                  aspectRatio: "4 / 3",
+                  aspectRatio: "16 / 10",
                   borderRadius: "var(--radius-md)",
                   overflow: "hidden",
                   border: "1px solid rgba(182, 152, 115, 0.45)",
-                  background: "rgba(250, 247, 242, 0.7)",
-                  boxShadow: "0 20px 44px rgba(44, 35, 28, 0.12)",
+                  background: "rgba(250, 247, 242, 0.75)",
+                  boxShadow: "0 18px 40px rgba(44, 35, 28, 0.12)",
                 }}
               >
                 <Image
                   src={featuredMedia.src}
                   alt={featuredMedia.alt}
                   fill
-                  sizes="(max-width: 768px) 100vw, 540px"
+                  sizes="(max-width: 768px) 100vw, 520px"
                   quality={85}
                   style={{ objectFit: "cover" }}
                 />
               </motion.div>
             </div>
+
+            {/* Shopee Mall-style Commitment Strip */}
+            <div className="h2h-bb-trust-strip" style={{ position: "relative", zIndex: 1 }}>
+              {[
+                {
+                  title: "H2H Mall",
+                  desc: "Gian hàng B2C trực tiếp từ Hype2Hand",
+                },
+                {
+                  title: "100% Chính Hãng",
+                  desc: "Kiểm chứng nguồn gốc & mã SKU",
+                },
+                {
+                  title: "Nguyên Seal",
+                  desc: "Tem niêm phong chuẩn nhà sản xuất",
+                },
+                {
+                  title: "Công khai Tỷ lệ",
+                  desc: "Minh bạch cơ chế ngẫu nhiên & trùng lặp",
+                },
+              ].map((badge) => (
+                <div className="h2h-bb-trust-item" key={badge.title}>
+                  <span
+                    style={{
+                      display: "grid",
+                      placeItems: "center",
+                      width: "30px",
+                      height: "30px",
+                      borderRadius: "50%",
+                      background: "var(--color-obsidian)",
+                      color: "var(--color-champagne)",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ShieldCheckIcon />
+                  </span>
+                  <div style={{ lineHeight: 1.25 }}>
+                    <div style={{ fontSize: "12px", fontWeight: 700 }}>
+                      {badge.title}
+                    </div>
+                    <div style={{ fontSize: "11px", color: "var(--color-taupe)" }}>
+                      {badge.desc}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </EditorialReveal>
 
-        {/* 03B. Popular Series Grid */}
+        {/* 2. Commercial Search Bar + Quick Sort Bar */}
         <div
-          id="blindbox-series-grid"
-          style={{ marginTop: "clamp(40px, 5vw, 64px)" }}
+          id="blindbox-mall-grid"
+          style={{ marginTop: "clamp(24px, 3.5vw, 36px)" }}
         >
-          <div className="h2h-section-header">
-            <div>
-              <span className="h2h-eyebrow">POPULAR SERIES</span>
-              <h3 className="h2h-section-title" style={{ fontSize: "clamp(24px, 3vw, 34px)" }}>
-                Series Blindbox Tuyển chọn
-              </h3>
-              <p className="h2h-section-subtitle">
-                Mỗi phiên bản công khai tình trạng seal, cơ chế ngẫu nhiên và
-                tồn kho khả dụng theo thời gian thực.
-              </p>
+          <div className="h2h-bb-toolbar">
+            <div className="h2h-bb-search-wrap">
+              <span
+                style={{
+                  position: "absolute",
+                  left: "13px",
+                  color: "var(--color-taupe)",
+                  display: "inline-flex",
+                  pointerEvents: "none",
+                }}
+              >
+                <SearchIcon />
+              </span>
+              <input
+                type="search"
+                className="h2h-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm Blindbox, series, mã SKU..."
+                aria-label="Tìm Blindbox, series, mã SKU"
+                style={{
+                  paddingLeft: "38px",
+                  paddingRight: searchQuery ? "64px" : "14px",
+                }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="h2h-text-action"
+                  onClick={() => setSearchQuery("")}
+                  style={{
+                    position: "absolute",
+                    right: "10px",
+                    padding: "4px 8px",
+                  }}
+                >
+                  Xóa
+                </button>
+              )}
             </div>
-            <button
-              type="button"
-              className="h2h-btn h2h-btn-outline"
-              onClick={handleScrollToMarketplace}
-            >
-              Xem tất cả →
-            </button>
+
+            <div className="h2h-bb-sort-group" role="group" aria-label="Sắp xếp nhanh">
+              <span
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  color: "var(--color-taupe)",
+                  marginRight: "2px",
+                }}
+              >
+                Sắp xếp:
+              </span>
+              {SORT_OPTIONS.map((opt) => {
+                const active = sortBy === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={active ? "h2h-pill h2h-pill-active" : "h2h-pill"}
+                    style={{ padding: "7px 12px", fontSize: "12px" }}
+                    onClick={() => setSortBy(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                className="h2h-pill h2h-bb-mobile-filter-btn"
+                onClick={() => setFilterDrawerOpen(true)}
+                style={{
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "7px 12px",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  borderColor: "var(--color-obsidian)",
+                }}
+              >
+                <FilterIcon />
+                <span>
+                  Bộ lọc{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+                </span>
+              </button>
+            </div>
           </div>
 
-          {loadingCatalog ? (
-            <p className="h2h-empty-state">
-              Đang tải danh mục Blindbox nguyên seal...
-            </p>
-          ) : blindboxes.length === 0 ? (
-            <p className="h2h-empty-state">
-              Chưa có Blindbox nào đang hoạt động.
-            </p>
-          ) : (
-            <div
-              className={
-                blindboxes.length >= 3 ? "h2h-grid-3" : "h2h-grid-2"
-              }
+          {/* Active Results & Filter Summary Strip */}
+          <div
+            style={{
+              marginTop: "12px",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "8px",
+              fontSize: "13px",
+              color: "var(--color-taupe)",
+            }}
+          >
+            <span>
+              Hiển thị{" "}
+              <strong style={{ color: "var(--color-obsidian)" }}>
+                {filteredEntries.length}
+              </strong>{" "}
+              / {catalogEntries.length} phiên bản Blindbox B2C
+            </span>
+
+            {activeFilterCount > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                {selectedSeries !== "all" && (
+                  <button
+                    type="button"
+                    className="h2h-pill"
+                    style={{ padding: "4px 10px", fontSize: "11px" }}
+                    onClick={() => setSelectedSeries("all")}
+                  >
+                    Series: {selectedSeries} ×
+                  </button>
+                )}
+                {activeCategoryObj && (
+                  <button
+                    type="button"
+                    className="h2h-pill"
+                    style={{ padding: "4px 10px", fontSize: "11px" }}
+                    onClick={() => setSelectedCategory("all")}
+                  >
+                    Danh mục: {activeCategoryObj.name} ×
+                  </button>
+                )}
+                {priceRange !== "all" && (
+                  <button
+                    type="button"
+                    className="h2h-pill"
+                    style={{ padding: "4px 10px", fontSize: "11px" }}
+                    onClick={() => setPriceRange("all")}
+                  >
+                    {
+                      PRICE_RANGE_OPTIONS.find((o) => o.value === priceRange)
+                        ?.label
+                    }{" "}
+                    ×
+                  </button>
+                )}
+                {inStockOnly && (
+                  <button
+                    type="button"
+                    className="h2h-pill"
+                    style={{ padding: "4px 10px", fontSize: "11px" }}
+                    onClick={() => setInStockOnly(false)}
+                  >
+                    Chỉ còn hàng ×
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 3. Shopee-Style Layout: Desktop Sidebar + High-Density Product Grid */}
+          <div className="h2h-bb-shop-layout">
+            {/* Desktop Filter Sidebar */}
+            <aside
+              className="h2h-bb-sidebar"
+              aria-label="Bộ lọc danh mục Blindbox"
             >
-              {blindboxes.map((product, index) => {
-                const media = resolveBlindboxMedia({
-                  slug: product.slug,
-                  title: product.title,
-                  seriesName: product.series_name,
-                  description: product.description,
-                });
-                const disclosureEntries = formatDisclosureEntries(
-                  product.randomness_disclosure
-                );
-                const primarySku = product.skus[0];
-                const wishlistKey = primarySku
-                  ? `blindbox:${primarySku.id}`
-                  : `blindbox:${product.id}`;
-                const wishlisted = isWishlisted(wishlistKey);
-                const hasAvailableSku = product.skus.some(
-                  (sku) =>
-                    (sku.available_quantity ?? 0) > 0 &&
-                    sku.status !== "inactive"
-                );
+              <BlindboxFilterControls
+                seriesOptions={seriesOptions}
+                categoryOptions={categoryOptions}
+                selectedSeries={selectedSeries}
+                selectedCategory={selectedCategory}
+                priceRange={priceRange}
+                inStockOnly={inStockOnly}
+                activeFilterCount={activeFilterCount}
+                onSelectSeries={setSelectedSeries}
+                onSelectCategory={setSelectedCategory}
+                onSelectPriceRange={setPriceRange}
+                onToggleInStock={setInStockOnly}
+                onReset={resetFilters}
+              />
+            </aside>
 
-                return (
-                  <EditorialReveal key={product.id} delay={index * 0.06}>
-                    <CollectibleCardMotion>
-                      <article
-                        className="h2h-card"
-                        style={{
-                          height: "100%",
-                          background: "var(--color-ivory)",
-                          borderColor: "rgba(182, 152, 115, 0.42)",
-                        }}
-                      >
-                        {/* Pastel Media Frame */}
-                        <div
-                          style={{
-                            position: "relative",
-                            width: "100%",
-                            aspectRatio: "4 / 3",
-                            overflow: "hidden",
-                            background:
-                              "linear-gradient(145deg, #f8e8e0 0%, #ede6f5 100%)",
-                          }}
-                        >
-                          <Image
-                            src={media.primary.src}
-                            alt={media.primary.alt}
-                            fill
-                            sizes="(max-width: 768px) 100vw, 50vw"
-                            quality={85}
-                            style={{ objectFit: "cover" }}
-                          />
+            {/* Product Grid */}
+            <div>
+              {loadingCatalog ? (
+                <div className="h2h-empty-state">
+                  Đang tải danh mục Blindbox nguyên seal...
+                </div>
+              ) : filteredEntries.length === 0 ? (
+                <div className="h2h-empty-state" style={{ display: "grid", gap: "12px", justifyItems: "center" }}>
+                  <div>
+                    Không tìm thấy sản phẩm Blindbox khớp với bộ lọc hiện tại.
+                  </div>
+                  <button
+                    type="button"
+                    className="h2h-btn h2h-btn-obsidian"
+                    onClick={resetFilters}
+                  >
+                    Xóa bộ lọc & Xem tất cả
+                  </button>
+                </div>
+              ) : (
+                <div className="h2h-bb-product-grid">
+                  {filteredEntries.map((entry, index) => {
+                    const { product, sku, priceMinor, availableQty, isOutOfStock } =
+                      entry;
+                    const media = resolveBlindboxMedia({
+                      slug: product.slug,
+                      title: product.title,
+                      seriesName: product.series_name,
+                      description: product.description,
+                    });
+                    const wishlistKey = sku
+                      ? `blindbox:${sku.id}`
+                      : `blindbox:${product.id}`;
+                    const wishlisted = isWishlisted(wishlistKey);
+                    const isAddingCart =
+                      sku !== null &&
+                      pendingAction?.skuId === sku.id &&
+                      pendingAction.mode === "cart";
+                    const isBuyingNow =
+                      sku !== null &&
+                      pendingAction?.skuId === sku.id &&
+                      pendingAction.mode === "buy";
 
-                          {/* Top Left Labels: Limited & Original Seal */}
-                          <div
+                    // Stock bar ratio (visual cap at 20 units for commercial urgency bar)
+                    const stockPercent = isOutOfStock
+                      ? 0
+                      : Math.min(100, Math.max(12, Math.round((availableQty / 20) * 100)));
+
+                    return (
+                      <EditorialReveal key={entry.key} delay={Math.min(index * 0.04, 0.24)}>
+                        <CollectibleCardMotion>
+                          <article
+                            className="h2h-card"
                             style={{
-                              position: "absolute",
-                              top: "12px",
-                              left: "12px",
-                              zIndex: 2,
-                              display: "flex",
-                              flexWrap: "wrap",
-                              gap: "6px",
+                              height: "100%",
+                              background: "var(--color-ivory)",
+                              borderColor: "rgba(182, 152, 115, 0.42)",
                             }}
                           >
-                            <span className="h2h-badge h2h-badge-limited">
-                              Limited
-                            </span>
-                            <span
-                              className={
-                                hasAvailableSku
-                                  ? "h2h-badge h2h-badge-new"
-                                  : "h2h-badge h2h-badge-sold"
+                            {/* Studio Image Frame + Hover Secondary Preview */}
+                            <div
+                              className="h2h-bb-card-media-box"
+                              onClick={() =>
+                                setQuickViewState({
+                                  product,
+                                  skuId: sku?.id ?? null,
+                                })
                               }
                             >
-                              {hasAvailableSku ? "Original Seal" : "Hết hàng"}
-                            </span>
-                          </div>
+                              <Image
+                                src={media.primary.src}
+                                alt={media.primary.alt}
+                                fill
+                                sizes="(max-width: 580px) 100vw, (max-width: 1180px) 50vw, 320px"
+                                quality={85}
+                                style={{ objectFit: "cover" }}
+                              />
+                              {media.secondary && (
+                                <Image
+                                  src={media.secondary.src}
+                                  alt={media.secondary.alt}
+                                  fill
+                                  sizes="(max-width: 580px) 100vw, (max-width: 1180px) 50vw, 320px"
+                                  quality={80}
+                                  className="h2h-bb-card-secondary-img"
+                                  style={{ objectFit: "cover" }}
+                                />
+                              )}
 
-                          {/* Top Right Wishlist Button */}
-                          <motion.button
-                            type="button"
-                            onClick={() =>
-                              toggleWishlist(wishlistKey, product.title)
-                            }
-                            aria-label={
-                              wishlisted
-                                ? `Bỏ yêu thích ${product.title}`
-                                : `Lưu ${product.title} vào yêu thích`
-                            }
-                            aria-pressed={wishlisted}
-                            whileTap={
-                              prefersReduced ? undefined : { scale: 0.85 }
-                            }
-                            transition={
-                              prefersReduced
-                                ? REDUCED_TRANSITION
-                                : MOTION_TRANSITION.buttonHover
-                            }
-                            style={{
-                              position: "absolute",
-                              top: "12px",
-                              right: "12px",
-                              zIndex: 2,
-                              width: "36px",
-                              height: "36px",
-                              borderRadius: "50%",
-                              border: wishlisted
-                                ? "1px solid #9e3e2c"
-                                : "1px solid rgba(215, 200, 180, 0.9)",
-                              background: "rgba(250, 247, 242, 0.94)",
-                              color: wishlisted
-                                ? "#9e3e2c"
-                                : "var(--color-obsidian)",
-                              display: "grid",
-                              placeItems: "center",
-                              cursor: "pointer",
-                              boxShadow: "0 4px 12px rgba(20, 17, 15, 0.12)",
-                            }}
-                          >
-                            <HeartIcon filled={wishlisted} />
-                          </motion.button>
-                        </div>
-
-                        {/* Card Body */}
-                        <div className="h2h-card-body">
-                          <span className="h2h-eyebrow">
-                            {product.series_name || "Mystery Box Series"}
-                          </span>
-
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "flex-start",
-                              justifyContent: "space-between",
-                              gap: "12px",
-                            }}
-                          >
-                            <h4
-                              className="h2h-serif"
-                              style={{
-                                margin: "2px 0 0",
-                                fontSize: "24px",
-                                fontWeight: 600,
-                                lineHeight: 1.2,
-                              }}
-                            >
-                              {product.title}
-                            </h4>
-                            <button
-                              type="button"
-                              className="h2h-text-action"
-                              onClick={() => triggerPreview(product)}
-                              style={{ flexShrink: 0, paddingTop: "6px" }}
-                            >
-                              Xem trước →
-                            </button>
-                          </div>
-
-                          <p
-                            style={{
-                              margin: 0,
-                              fontSize: "14px",
-                              color: "var(--color-taupe)",
-                            }}
-                          >
-                            {product.description}
-                          </p>
-
-                          {/* Probability & Seal Disclosure */}
-                          <div
-                            style={{
-                              marginTop: "8px",
-                              padding: "12px 14px",
-                              borderRadius: "var(--radius-sm)",
-                              background:
-                                "linear-gradient(135deg, rgba(248, 232, 224, 0.55) 0%, rgba(236, 229, 246, 0.55) 100%)",
-                              border: "1px solid rgba(215, 200, 180, 0.8)",
-                              display: "grid",
-                              gap: "6px",
-                              fontSize: "12px",
-                            }}
-                          >
-                            <div
-                              style={{
-                                fontWeight: 700,
-                                textTransform: "uppercase",
-                                letterSpacing: "0.08em",
-                                color: "var(--color-deep-brown)",
-                              }}
-                            >
-                              Công khai Xác suất & Niêm phong
-                            </div>
-                            <div
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                gap: "8px",
-                                flexWrap: "wrap",
-                              }}
-                            >
-                              <span style={{ color: "var(--color-taupe)" }}>
-                                Tình trạng seal:
-                              </span>
-                              <strong>
-                                {formatSealCondition(product.seal_condition)}
-                              </strong>
-                            </div>
-                            <div
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                gap: "8px",
-                                flexWrap: "wrap",
-                              }}
-                            >
-                              <span style={{ color: "var(--color-taupe)" }}>
-                                Cơ chế ngẫu nhiên:
-                              </span>
-                              <strong>
-                                {formatRandomnessType(product.randomness_type)}
-                              </strong>
-                            </div>
-                            <div
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                gap: "8px",
-                                flexWrap: "wrap",
-                              }}
-                            >
-                              <span style={{ color: "var(--color-taupe)" }}>
-                                Khả năng trùng lặp:
-                              </span>
-                              <strong>
-                                {product.duplicates_possible
-                                  ? "Có thể trùng khi mua lẻ"
-                                  : "Không trùng lặp"}
-                              </strong>
-                            </div>
-                            {disclosureEntries.length > 0 && (
+                              {/* Top Left Badges: H2H Mall / Limited / Original Seal */}
                               <div
                                 style={{
-                                  marginTop: "4px",
-                                  paddingTop: "6px",
-                                  borderTop:
-                                    "1px dashed rgba(126, 102, 77, 0.35)",
+                                  position: "absolute",
+                                  top: "10px",
+                                  left: "10px",
+                                  zIndex: 2,
                                   display: "flex",
                                   flexWrap: "wrap",
-                                  gap: "6px",
+                                  gap: "5px",
                                 }}
                               >
-                                {disclosureEntries.map((entry) => (
+                                <span
+                                  className="h2h-badge"
+                                  style={{
+                                    background: "var(--color-obsidian)",
+                                    color: "var(--color-champagne)",
+                                    borderColor: "var(--color-obsidian)",
+                                    fontSize: "10px",
+                                    padding: "3px 8px",
+                                  }}
+                                >
+                                  H2H Mall
+                                </span>
+                                <span
+                                  className="h2h-badge h2h-badge-limited"
+                                  style={{
+                                    fontSize: "10px",
+                                    padding: "3px 8px",
+                                    background: "rgba(250, 247, 242, 0.92)",
+                                  }}
+                                >
+                                  Limited
+                                </span>
+                                <span
+                                  className={
+                                    isOutOfStock
+                                      ? "h2h-badge h2h-badge-sold"
+                                      : "h2h-badge h2h-badge-new"
+                                  }
+                                  style={{ fontSize: "10px", padding: "3px 8px" }}
+                                >
+                                  {isOutOfStock ? "Hết hàng" : "Original Seal"}
+                                </span>
+                              </div>
+
+                              {/* Top Right Wishlist Heart */}
+                              <motion.button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleWishlist(
+                                    wishlistKey,
+                                    sku
+                                      ? `${product.title} (${sku.sku_code})`
+                                      : product.title
+                                  );
+                                }}
+                                aria-label={
+                                  wishlisted
+                                    ? `Bỏ yêu thích ${product.title}`
+                                    : `Lưu ${product.title} vào yêu thích`
+                                }
+                                aria-pressed={wishlisted}
+                                whileTap={
+                                  prefersReduced ? undefined : { scale: 0.85 }
+                                }
+                                transition={
+                                  prefersReduced
+                                    ? REDUCED_TRANSITION
+                                    : MOTION_TRANSITION.buttonHover
+                                }
+                                style={{
+                                  position: "absolute",
+                                  top: "10px",
+                                  right: "10px",
+                                  zIndex: 2,
+                                  width: "34px",
+                                  height: "34px",
+                                  borderRadius: "50%",
+                                  border: wishlisted
+                                    ? "1px solid #9e3e2c"
+                                    : "1px solid rgba(215, 200, 180, 0.9)",
+                                  background: "rgba(250, 247, 242, 0.94)",
+                                  color: wishlisted
+                                    ? "#9e3e2c"
+                                    : "var(--color-obsidian)",
+                                  display: "grid",
+                                  placeItems: "center",
+                                  cursor: "pointer",
+                                  boxShadow: "0 4px 12px rgba(20, 17, 15, 0.12)",
+                                }}
+                              >
+                                <HeartIcon filled={wishlisted} />
+                              </motion.button>
+                            </div>
+
+                            {/* High-Density Card Body */}
+                            <div
+                              className="h2h-card-body"
+                              style={{ padding: "16px", gap: "8px" }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: "8px",
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <span
+                                  className="h2h-eyebrow"
+                                  style={{ fontSize: "10px" }}
+                                >
+                                  {product.series_name || "Mystery Box Series"}
+                                </span>
+                                {sku && (
                                   <span
-                                    key={entry.label}
                                     style={{
-                                      padding: "3px 8px",
+                                      fontSize: "10px",
+                                      fontWeight: 600,
+                                      padding: "2px 7px",
                                       borderRadius: "var(--radius-pill)",
-                                      background: "rgba(250, 247, 242, 0.9)",
+                                      background: "var(--color-warm-cream)",
                                       border: "1px solid var(--color-sand)",
                                       color: "var(--color-deep-brown)",
                                     }}
                                   >
-                                    {entry.label}: <strong>{entry.value}</strong>
+                                    {sku.sku_code}
                                   </span>
-                                ))}
+                                )}
                               </div>
-                            )}
-                          </div>
 
-                          {/* SKU List */}
-                          <div className="h2h-sku-list">
-                            {product.skus.map((sku) => {
-                              const available = sku.available_quantity ?? 0;
-                              const isOutOfStock =
-                                available < 1 || sku.status === "inactive";
-                              const skuWishlistId = `blindbox:${sku.id}`;
-                              const skuWishlisted = isWishlisted(skuWishlistId);
-                              const isAdding = addingSkuId === sku.id;
+                              <h3
+                                className="h2h-serif"
+                                onClick={() =>
+                                  setQuickViewState({
+                                    product,
+                                    skuId: sku?.id ?? null,
+                                  })
+                                }
+                                style={{
+                                  margin: 0,
+                                  fontSize: "19px",
+                                  fontWeight: 600,
+                                  lineHeight: 1.25,
+                                  cursor: "pointer",
+                                }}
+                              >
+                                {product.title}
+                              </h3>
 
-                              return (
+                              <div
+                                style={{
+                                  fontSize: "12px",
+                                  color: "var(--color-taupe)",
+                                  fontWeight: 500,
+                                }}
+                              >
+                                Phiên bản:{" "}
+                                <strong style={{ color: "var(--color-deep-brown)" }}>
+                                  {sku?.variant_label || "Phiên bản Tiêu chuẩn"}
+                                </strong>
+                              </div>
+
+                              {/* Compact Randomness & Seal Disclosure */}
+                              <div
+                                style={{
+                                  padding: "9px 10px",
+                                  borderRadius: "var(--radius-sm)",
+                                  background:
+                                    "linear-gradient(135deg, rgba(248, 232, 224, 0.55) 0%, rgba(236, 229, 246, 0.55) 100%)",
+                                  border: "1px solid rgba(215, 200, 180, 0.85)",
+                                  display: "grid",
+                                  gap: "3px",
+                                  fontSize: "11.5px",
+                                  color: "var(--color-deep-brown)",
+                                }}
+                              >
+                                <div>
+                                  Seal:{" "}
+                                  <strong>
+                                    {formatSealCondition(product.seal_condition)}
+                                  </strong>
+                                </div>
+                                <div>
+                                  Cơ chế:{" "}
+                                  <strong>
+                                    {formatRandomnessType(product.randomness_type)}
+                                  </strong>
+                                </div>
+                                <div>
+                                  Trùng lặp:{" "}
+                                  <strong>
+                                    {product.duplicates_possible
+                                      ? "Có thể trùng khi mua lẻ"
+                                      : "Không trùng lặp"}
+                                  </strong>
+                                </div>
+                              </div>
+
+                              {/* Prominent Price & Stock Bar */}
+                              <div
+                                style={{
+                                  marginTop: "4px",
+                                  display: "grid",
+                                  gap: "6px",
+                                }}
+                              >
                                 <div
-                                  className="h2h-sku-item"
-                                  key={sku.id}
                                   style={{
-                                    flexWrap: "wrap",
-                                    background: "var(--color-warm-cream)",
+                                    display: "flex",
+                                    alignItems: "baseline",
+                                    justifyContent: "space-between",
+                                    gap: "8px",
                                   }}
                                 >
-                                  <div style={{ minWidth: "150px", flex: 1 }}>
-                                    <div
-                                      style={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: "8px",
-                                        flexWrap: "wrap",
-                                      }}
-                                    >
-                                      <strong>
-                                        {sku.variant_label ||
-                                          "Phiên bản Tiêu chuẩn"}
-                                      </strong>
-                                      <span
-                                        style={{
-                                          fontSize: "11px",
-                                          color: "var(--color-taupe)",
-                                        }}
-                                      >
-                                        ({sku.sku_code})
-                                      </span>
-                                    </div>
-                                    <div
-                                      style={{
-                                        marginTop: "4px",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: "10px",
-                                        flexWrap: "wrap",
-                                        fontSize: "13px",
-                                      }}
-                                    >
-                                      <strong
-                                        style={{
-                                          color: "var(--color-obsidian)",
-                                        }}
-                                      >
-                                        {formatVnd(sku.price_minor)}
-                                      </strong>
-                                      <span
-                                        style={{
-                                          color: isOutOfStock
-                                            ? "var(--status-danger)"
-                                            : "var(--status-success)",
-                                          fontWeight: 600,
-                                          fontSize: "12px",
-                                        }}
-                                      >
-                                        {isOutOfStock
-                                          ? "Tạm hết hàng"
-                                          : `Còn ${available} hộp khả dụng`}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  <div
+                                  <strong
                                     style={{
-                                      display: "flex",
-                                      alignItems: "center",
-                                      gap: "8px",
+                                      fontSize: "20px",
+                                      fontWeight: 700,
+                                      color: "var(--color-obsidian)",
                                     }}
                                   >
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        toggleWishlist(
-                                          skuWishlistId,
-                                          `${product.title} (${sku.sku_code})`
-                                        )
-                                      }
-                                      aria-label={
-                                        skuWishlisted
-                                          ? `Bỏ yêu thích ${sku.sku_code}`
-                                          : `Lưu ${sku.sku_code} vào yêu thích`
-                                      }
-                                      aria-pressed={skuWishlisted}
-                                      style={{
-                                        width: "38px",
-                                        height: "38px",
-                                        borderRadius: "var(--radius-sm)",
-                                        border: skuWishlisted
-                                          ? "1px solid #9e3e2c"
-                                          : "1px solid var(--color-sand)",
-                                        background: "var(--color-ivory)",
-                                        color: skuWishlisted
-                                          ? "#9e3e2c"
-                                          : "var(--color-obsidian)",
-                                        display: "grid",
-                                        placeItems: "center",
-                                        cursor: "pointer",
-                                      }}
-                                    >
-                                      <HeartIcon filled={skuWishlisted} />
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      className="h2h-btn h2h-btn-obsidian"
-                                      disabled={isOutOfStock || isAdding}
-                                      onClick={() =>
-                                        void handleAddSku(product, sku)
-                                      }
-                                    >
-                                      {isOutOfStock
-                                        ? "Hết hàng"
-                                        : isAdding
-                                          ? "Đang thêm..."
-                                          : "Thêm vào giỏ"}
-                                    </button>
-                                  </div>
+                                    {sku
+                                      ? formatVnd(priceMinor)
+                                      : "Đang cập nhật"}
+                                  </strong>
+                                  <span
+                                    style={{
+                                      fontSize: "12px",
+                                      fontWeight: 700,
+                                      color: isOutOfStock
+                                        ? "var(--status-danger)"
+                                        : availableQty <= 3
+                                          ? "#a65928"
+                                          : "var(--status-success)",
+                                    }}
+                                  >
+                                    {isOutOfStock
+                                      ? "Hết hàng"
+                                      : `Còn ${availableQty} hộp`}
+                                  </span>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </article>
-                    </CollectibleCardMotion>
-                  </EditorialReveal>
-                );
-              })}
+
+                                {/* Shopee-style inventory progress bar */}
+                                <div
+                                  aria-hidden="true"
+                                  style={{
+                                    height: "6px",
+                                    borderRadius: "999px",
+                                    background: "var(--color-warm-cream)",
+                                    overflow: "hidden",
+                                    border: "1px solid rgba(215, 200, 180, 0.7)",
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      width: `${stockPercent}%`,
+                                      height: "100%",
+                                      borderRadius: "999px",
+                                      background: isOutOfStock
+                                        ? "var(--status-danger)"
+                                        : "linear-gradient(90deg, var(--color-champagne) 0%, var(--color-deep-brown) 100%)",
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              {/* 3 Clear Commercial Actions */}
+                              <div className="h2h-bb-card-actions">
+                                <button
+                                  type="button"
+                                  className="h2h-btn h2h-btn-ghost h2h-btn-full"
+                                  style={{ minHeight: "38px", padding: "8px 12px", fontSize: "12px" }}
+                                  onClick={() =>
+                                    setQuickViewState({
+                                      product,
+                                      skuId: sku?.id ?? null,
+                                    })
+                                  }
+                                >
+                                  Xem nhanh / Xác suất
+                                </button>
+
+                                <div className="h2h-bb-card-buy-row">
+                                  <button
+                                    type="button"
+                                    className="h2h-btn h2h-btn-outline"
+                                    style={{
+                                      minHeight: "40px",
+                                      padding: "8px 10px",
+                                      fontSize: "12px",
+                                    }}
+                                    disabled={
+                                      !sku ||
+                                      isOutOfStock ||
+                                      pendingAction?.skuId === sku?.id
+                                    }
+                                    onClick={() =>
+                                      sku && void handleAddSku(product, sku)
+                                    }
+                                  >
+                                    {isAddingCart
+                                      ? "Đang thêm..."
+                                      : "Thêm vào giỏ"}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="h2h-btn h2h-btn-obsidian"
+                                    style={{
+                                      minHeight: "40px",
+                                      padding: "8px 10px",
+                                      fontSize: "12px",
+                                    }}
+                                    disabled={
+                                      !sku ||
+                                      isOutOfStock ||
+                                      pendingAction?.skuId === sku?.id
+                                    }
+                                    onClick={() =>
+                                      sku && void handleBuyNowSku(product, sku)
+                                    }
+                                  >
+                                    {isOutOfStock
+                                      ? "Hết hàng"
+                                      : isBuyingNow
+                                        ? "Đang chuyển..."
+                                        : "Mua ngay"}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </article>
+                        </CollectibleCardMotion>
+                      </EditorialReveal>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
-        {/* 03C. Dark Warm Unboxing Invitation Banner */}
+        {/* 4. Mystery Unboxing Lounge (6-Stage Experience) */}
         <EditorialReveal delay={0.08}>
           <div
+            id="blindbox-unboxing-lounge"
             style={{
               position: "relative",
               overflow: "hidden",
@@ -1781,7 +3237,7 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                 gap: "var(--space-32)",
               }}
             >
-              {/* Glow Box Visual */}
+              {/* Glow Box Visual (NO priority) */}
               <div
                 style={{
                   position: "relative",
@@ -1809,10 +3265,10 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                   className="h2h-eyebrow"
                   style={{ color: "var(--color-champagne)" }}
                 >
-                  STUDIO UNBOXING · HYPE2HAND
+                  MYSTERY UNBOXING LOUNGE · HYPE2HAND
                 </span>
 
-                <h3
+                <h2
                   className="h2h-serif"
                   style={{
                     margin: 0,
@@ -1820,8 +3276,8 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                     lineHeight: 1.15,
                   }}
                 >
-                  Một người bạn sưu tầm mới đang chờ bạn...
-                </h3>
+                  Phòng Mở Hộp 6 Giai Đoạn
+                </h2>
 
                 {user && paidOrders.length > 0 ? (
                   <>
@@ -1882,6 +3338,20 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                         </div>
                       ))}
                     </div>
+
+                    <div>
+                      <button
+                        type="button"
+                        className="h2h-btn h2h-btn-outline"
+                        style={{
+                          borderColor: "rgba(215, 200, 180, 0.55)",
+                          color: "var(--color-ivory)",
+                        }}
+                        onClick={() => triggerPreview(featuredProduct)}
+                      >
+                        Xem trước Trải nghiệm Mở hộp (Preview)
+                      </button>
+                    </div>
                   </>
                 ) : (
                   <>
@@ -1911,12 +3381,12 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                           onClick={
                             cartCount > 0
                               ? () => setCartDrawerOpen(true)
-                              : handleBuyNowScroll
+                              : handleScrollToMallGrid
                           }
                         >
                           {cartCount > 0
                             ? `Thanh toán Giỏ hàng (${cartCount})`
-                            : "Mua ngay Blindbox"}
+                            : "Chọn mua Blindbox ngay"}
                         </button>
                       </LuxuryButtonMotion>
 
@@ -1939,6 +3409,69 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
           </div>
         </EditorialReveal>
       </div>
+
+      {/* Mobile Filter Drawer */}
+      <AnimatedDrawer
+        open={filterDrawerOpen}
+        onClose={() => setFilterDrawerOpen(false)}
+        className="h2h-drawer-panel"
+        ariaLabel="Bộ lọc Sàn Blindbox"
+      >
+        <div className="h2h-drawer-header">
+          <div>
+            <span className="h2h-eyebrow">H2H MALL FILTER</span>
+            <h2 className="h2h-drawer-title">Lọc Blindbox</h2>
+          </div>
+          <button
+            type="button"
+            className="h2h-close-btn"
+            onClick={() => setFilterDrawerOpen(false)}
+            aria-label="Đóng bộ lọc"
+          >
+            ×
+          </button>
+        </div>
+
+        <div style={{ marginTop: "var(--space-24)" }}>
+          <BlindboxFilterControls
+            seriesOptions={seriesOptions}
+            categoryOptions={categoryOptions}
+            selectedSeries={selectedSeries}
+            selectedCategory={selectedCategory}
+            priceRange={priceRange}
+            inStockOnly={inStockOnly}
+            activeFilterCount={activeFilterCount}
+            onSelectSeries={setSelectedSeries}
+            onSelectCategory={setSelectedCategory}
+            onSelectPriceRange={setPriceRange}
+            onToggleInStock={setInStockOnly}
+            onReset={resetFilters}
+          />
+        </div>
+
+        <div style={{ marginTop: "var(--space-24)" }}>
+          <button
+            type="button"
+            className="h2h-btn h2h-btn-obsidian h2h-btn-full"
+            onClick={() => setFilterDrawerOpen(false)}
+          >
+            Xem {filteredEntries.length} sản phẩm
+          </button>
+        </div>
+      </AnimatedDrawer>
+
+      {/* Quick View & Randomness Disclosure Modal */}
+      <BlindboxQuickViewModal
+        key={
+          quickViewState
+            ? `${quickViewState.product.id}:${quickViewState.skuId ?? "none"}`
+            : "closed"
+        }
+        product={quickViewState?.product ?? null}
+        initialSkuId={quickViewState?.skuId ?? null}
+        onClose={() => setQuickViewState(null)}
+        onPreviewUnbox={(prod) => triggerPreview(prod)}
+      />
     </section>
   );
 }

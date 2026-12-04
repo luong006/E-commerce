@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { AnimatedDrawer } from "@/components/motion-primitives";
 import { useStore, type VnPaymentMethod } from "@/components/store-context";
 import { formatVnd } from "@/lib/api";
@@ -48,6 +49,7 @@ const VN_PAYMENT_OPTIONS: readonly VnPaymentOption[] = [
 ];
 
 export function CartDrawer() {
+  const router = useRouter();
   const {
     user,
     setAuthModalOpen,
@@ -100,11 +102,7 @@ export function CartDrawer() {
 
   function handleExploreMarketplace() {
     setCartDrawerOpen(false);
-    if (typeof document !== "undefined") {
-      document
-        .getElementById("marketplace")
-        ?.scrollIntoView({ behavior: "smooth" });
-    }
+    router.push("/blindbox");
   }
 
   return (
@@ -524,8 +522,8 @@ export function CartDrawer() {
                   lineHeight: 1.6,
                 }}
               >
-                Vui lòng đăng nhập hoặc tạo tài khoản Buyer để giữ chỗ tồn kho
-                30 phút, tạo đơn và mở hộp Blindbox.
+                Vui lòng đăng nhập hoặc đăng ký để đặt hàng Blindbox, giữ chỗ
+                tồn kho 30 phút và mở hộp trực tuyến.
               </p>
 
               <div

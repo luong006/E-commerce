@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import {
   AnimatedModal,
   CollectibleCardMotion,
@@ -394,8 +396,14 @@ function persistEngagement(state: JournalEngagementState): void {
   }
 }
 
-export function JournalAndPoliciesSection() {
-  const { activePolicyKey, setActivePolicyKey, notify } = useStore();
+export interface JournalPageViewProps {
+  headingLevel?: "h1" | "h2";
+}
+
+export function JournalPageView({
+  headingLevel = "h1",
+}: JournalPageViewProps = {}) {
+  const { notify } = useStore();
 
   // Always start with deterministic SSR-safe defaults; hydrate from localStorage after mount.
   const [engagement, setEngagement] =
@@ -403,8 +411,6 @@ export function JournalAndPoliciesSection() {
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(
     null
   );
-  const [selectedPolicyTab, setSelectedPolicyTab] =
-    useState<PolicyKey>("inspection");
 
   useEffect(() => {
     const frameId = window.requestAnimationFrame(() => {
@@ -418,16 +424,6 @@ export function JournalAndPoliciesSection() {
     return () => window.cancelAnimationFrame(frameId);
   }, []);
 
-  useEffect(() => {
-    if (!activePolicyKey) return;
-    const frameId = window.requestAnimationFrame(() => {
-      setSelectedPolicyTab(activePolicyKey);
-      const section = document.getElementById("policies");
-      section?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    return () => window.cancelAnimationFrame(frameId);
-  }, [activePolicyKey]);
-
   const selectedArticleIndex = useMemo(
     () => JOURNAL_ARTICLES.findIndex((item) => item.id === selectedArticleId),
     [selectedArticleId]
@@ -435,12 +431,6 @@ export function JournalAndPoliciesSection() {
 
   const selectedArticle =
     selectedArticleIndex >= 0 ? JOURNAL_ARTICLES[selectedArticleIndex] : null;
-
-  const activePolicyMeta = useMemo(
-    () =>
-      POLICY_TABS.find((tab) => tab.key === selectedPolicyTab) || POLICY_TABS[0],
-    [selectedPolicyTab]
-  );
 
   const followerDisplayCount =
     BASE_FOLLOWER_COUNT + (engagement.followed ? 1 : 0);
@@ -501,12 +491,10 @@ export function JournalAndPoliciesSection() {
 
   const leadArticle = JOURNAL_ARTICLES[0];
   const secondaryArticles = JOURNAL_ARTICLES.slice(1);
+  const TitleTag = headingLevel;
 
   return (
     <>
-      {/* ------------------------------------------------------------------ */}
-      {/* 1. HYPE2HAND EDITORIAL JOURNAL (#journal)                          */}
-      {/* ------------------------------------------------------------------ */}
       <section className="h2h-section h2h-section-ivory" id="journal">
         <div className="h2h-container">
           <EditorialReveal>
@@ -515,9 +503,9 @@ export function JournalAndPoliciesSection() {
                 <span className="h2h-eyebrow">
                   HYPE2HAND JOURNAL · 05 CHUYÊN ĐỀ ĐẶC BIỆT
                 </span>
-                <h2 className="h2h-section-title">
+                <TitleTag className="h2h-section-title">
                   Góc Nhìn Văn Hóa Sưu Tầm &amp; Thị Trường Việt Nam
-                </h2>
+                </TitleTag>
                 <p className="h2h-section-subtitle">
                   Chuyên luận chuyên sâu về kiểm định Sneaker, Streetwear Archive,
                   Blindbox B2C minh bạch, Đấu giá C2C ký quỹ và hạ tầng thanh
@@ -907,389 +895,7 @@ export function JournalAndPoliciesSection() {
       </section>
 
       {/* ------------------------------------------------------------------ */}
-      {/* 2. BẢO CHỨNG KIỂM ĐỊNH & BỘ CHÍNH SÁCH (#policies)                 */}
-      {/* ------------------------------------------------------------------ */}
-      <section className="h2h-section h2h-section-cream" id="policies">
-        <div className="h2h-container">
-          <EditorialReveal>
-            <div className="h2h-section-header">
-              <div>
-                <span className="h2h-eyebrow">
-                  BẢO CHỨNG HYPE2HAND · CHUẨN MỰC GIAO DỊCH
-                </span>
-                <h2 className="h2h-section-title">
-                  Kiểm Định 7 Bước &amp; Bộ Chính Sách Nền Tảng
-                </h2>
-                <p className="h2h-section-subtitle">
-                  Khung bảo vệ toàn diện cho người mua Blindbox B2C nguyên seal
-                  và các nhà sưu tầm giao dịch C2C tại Việt Nam.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                className="h2h-btn h2h-btn-outline"
-                onClick={() => setActivePolicyKey(selectedPolicyTab)}
-              >
-                Mở bản tóm tắt nhanh
-              </button>
-            </div>
-          </EditorialReveal>
-
-          {/* Policy Tabs synced with PolicyKey */}
-          <div
-            className="h2h-pill-row"
-            role="tablist"
-            aria-label="Danh mục chính sách Hype2Hand"
-            style={{ marginBottom: "var(--space-24)" }}
-          >
-            {POLICY_TABS.map((tab) => {
-              const isSelected = selectedPolicyTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  className={`h2h-pill ${isSelected ? "h2h-pill-active" : ""}`}
-                  onClick={() => setSelectedPolicyTab(tab.key)}
-                  style={{ padding: "10px 18px" }}
-                >
-                  {tab.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Active Policy Panel */}
-          <div
-            role="tabpanel"
-            aria-label={activePolicyMeta.title}
-            className="h2h-card"
-            style={{
-              padding: "clamp(24px, 3vw, 36px)",
-              background: "var(--color-ivory)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "flex-end",
-                justifyContent: "space-between",
-                gap: "16px",
-                paddingBottom: "var(--space-24)",
-                borderBottom: "1px solid var(--color-sand)",
-                marginBottom: "var(--space-24)",
-              }}
-            >
-              <div>
-                <span className="h2h-eyebrow">{activePolicyMeta.eyebrow}</span>
-                <h3
-                  className="h2h-serif"
-                  style={{
-                    margin: "8px 0 6px",
-                    fontSize: "clamp(22px, 2.4vw, 30px)",
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {activePolicyMeta.title}
-                </h3>
-                <p
-                  style={{
-                    margin: 0,
-                    color: "var(--color-taupe)",
-                    fontSize: "14px",
-                    maxWidth: "680px",
-                  }}
-                >
-                  {activePolicyMeta.subtitle}
-                </p>
-              </div>
-              <span className="h2h-badge h2h-badge-limited">
-                Áp dụng chính thức 2026
-              </span>
-            </div>
-
-            {selectedPolicyTab === "inspection" && (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns:
-                    "repeat(auto-fit, minmax(min(260px, 100%), 1fr))",
-                  gap: "16px",
-                }}
-              >
-                {INSPECTION_STEPS.map((item) => (
-                  <div
-                    key={item.step}
-                    style={{
-                      padding: "20px",
-                      borderRadius: "var(--radius-md)",
-                      background: "var(--color-warm-cream)",
-                      border: "1px solid var(--color-sand)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "8px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "8px",
-                      }}
-                    >
-                      <span
-                        className="h2h-serif"
-                        style={{
-                          fontSize: "24px",
-                          fontWeight: 700,
-                          color: "var(--color-champagne)",
-                          lineHeight: 1,
-                        }}
-                      >
-                        {item.step}
-                      </span>
-                      <span className="h2h-badge h2h-badge-new">
-                        {item.tag}
-                      </span>
-                    </div>
-                    <h4
-                      style={{
-                        margin: "4px 0 0",
-                        fontSize: "15px",
-                        fontWeight: 700,
-                        color: "var(--color-obsidian)",
-                      }}
-                    >
-                      {item.title}
-                    </h4>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: "13px",
-                        lineHeight: 1.6,
-                        color: "var(--color-deep-brown)",
-                      }}
-                    >
-                      {item.detail}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {selectedPolicyTab === "privacy" && (
-              <div className="h2h-grid-2">
-                {PRIVACY_PILLARS.map((pillar) => (
-                  <div
-                    key={pillar.title}
-                    style={{
-                      padding: "22px",
-                      borderRadius: "var(--radius-md)",
-                      background: "var(--color-warm-cream)",
-                      border: "1px solid var(--color-sand)",
-                      display: "grid",
-                      gap: "10px",
-                    }}
-                  >
-                    <div>
-                      <span className="h2h-badge h2h-badge-limited">
-                        {pillar.badge}
-                      </span>
-                      <h4
-                        className="h2h-serif"
-                        style={{
-                          margin: "10px 0 0",
-                          fontSize: "19px",
-                          color: "var(--color-obsidian)",
-                        }}
-                      >
-                        {pillar.title}
-                      </h4>
-                    </div>
-                    <ul
-                      style={{
-                        margin: 0,
-                        paddingLeft: "18px",
-                        display: "grid",
-                        gap: "8px",
-                        fontSize: "14px",
-                        lineHeight: 1.6,
-                        color: "var(--color-deep-brown)",
-                      }}
-                    >
-                      {pillar.points.map((point) => (
-                        <li key={point}>{point}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {selectedPolicyTab === "returns" && (
-              <div className="h2h-grid-2">
-                <div
-                  style={{
-                    padding: "24px",
-                    borderRadius: "var(--radius-md)",
-                    background: "var(--color-warm-cream)",
-                    border: "1px solid var(--color-sand)",
-                    display: "grid",
-                    gap: "12px",
-                    alignContent: "start",
-                  }}
-                >
-                  <span className="h2h-badge h2h-badge-live">
-                    Kênh B2C · Blindbox Nguyên Seal
-                  </span>
-                  <h4
-                    className="h2h-serif"
-                    style={{ margin: 0, fontSize: "20px" }}
-                  >
-                    Quy định Đổi mới &amp; Miễn trừ Bóc Seal
-                  </h4>
-                  <ul
-                    style={{
-                      margin: 0,
-                      paddingLeft: "18px",
-                      display: "grid",
-                      gap: "10px",
-                      fontSize: "14px",
-                      lineHeight: 1.65,
-                      color: "var(--color-deep-brown)",
-                    }}
-                  >
-                    <li>
-                      <strong>Hỗ trợ đổi mới 1-1:</strong> Áp dụng khi hộp còn
-                      nguyên seal nhà sản xuất nhưng bị móp vỡ nghiêm trọng hoặc
-                      giao nhầm series (yêu cầu video unbox liên tục từ lúc mở
-                      thùng carton).
-                    </li>
-                    <li>
-                      <strong>Lỗi sản xuất bên trong hộp:</strong> Hỗ trợ đối
-                      soát phụ kiện thiếu/gãy do nhà sản xuất trong vòng 48 giờ
-                      kể từ khi nhận kiện.
-                    </li>
-                    <li>
-                      <strong>Không áp dụng hoàn trả:</strong> Với hộp Blindbox
-                      đã bóc seal chỉ vì lý do nhân vật mở ra không trúng mẫu
-                      Secret mong muốn.
-                    </li>
-                  </ul>
-                </div>
-
-                <div
-                  style={{
-                    padding: "24px",
-                    borderRadius: "var(--radius-md)",
-                    background: "var(--color-obsidian)",
-                    color: "var(--color-ivory)",
-                    border: "1px solid rgba(182, 152, 115, 0.45)",
-                    display: "grid",
-                    gap: "12px",
-                    alignContent: "start",
-                  }}
-                >
-                  <span
-                    className="h2h-badge h2h-badge-limited"
-                    style={{
-                      color: "var(--color-champagne)",
-                      borderColor: "rgba(182, 152, 115, 0.55)",
-                    }}
-                  >
-                    Kênh C2C · Auction &amp; Pre-Loved
-                  </span>
-                  <h4
-                    className="h2h-serif"
-                    style={{
-                      margin: 0,
-                      fontSize: "20px",
-                      color: "var(--color-ivory)",
-                    }}
-                  >
-                    Hoàn tiền 100% Khi Sai Lệch Kiểm Định
-                  </h4>
-                  <ul
-                    style={{
-                      margin: 0,
-                      paddingLeft: "18px",
-                      display: "grid",
-                      gap: "10px",
-                      fontSize: "14px",
-                      lineHeight: 1.65,
-                      color: "var(--color-sand)",
-                    }}
-                  >
-                    <li>
-                      <strong>Sai lệch tình trạng:</strong> Hoàn tiền toàn bộ từ
-                      quỹ ký quỹ Escrow nếu thực tế khác với{" "}
-                      <code>condition_code</code> hoặc xuất hiện lỗi ẩn không
-                      được khai báo trong <code>defects_disclosure</code>.
-                    </li>
-                    <li>
-                      <strong>Thiếu phụ kiện cam kết:</strong> Tự động giữ lại
-                      khoản thanh toán nếu thiếu dây phụ, hộp gốc hoặc thẻ đi
-                      kèm ghi trong mục <code>included_items</code>.
-                    </li>
-                    <li>
-                      <strong>Miễn trừ thay đổi ý định:</strong> Giao dịch đấu
-                      giá C2C đã chốt thắng hợp lệ và giao đúng mô tả sẽ không
-                      hỗ trợ hủy ngang vì lý do đổi ý.
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            )}
-
-            {selectedPolicyTab === "disputes" && (
-              <div className="h2h-grid-2">
-                {DISPUTE_TIMELINE.map((item) => (
-                  <div
-                    key={item.phase}
-                    style={{
-                      padding: "22px",
-                      borderRadius: "var(--radius-md)",
-                      background: "var(--color-warm-cream)",
-                      border: "1px solid var(--color-sand)",
-                      display: "grid",
-                      gap: "8px",
-                    }}
-                  >
-                    <span className="h2h-eyebrow">{item.phase}</span>
-                    <h4
-                      className="h2h-serif"
-                      style={{
-                        margin: 0,
-                        fontSize: "19px",
-                        color: "var(--color-obsidian)",
-                      }}
-                    >
-                      {item.title}
-                    </h4>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: "14px",
-                        lineHeight: 1.65,
-                        color: "var(--color-deep-brown)",
-                      }}
-                    >
-                      {item.desc}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* 3. MODAL ĐỌC BÀI EDITORIAL CHI TIẾT (AnimatedModal)                */}
+      {/* MODAL ĐỌC BÀI EDITORIAL CHI TIẾT (AnimatedModal)                   */}
       {/* ------------------------------------------------------------------ */}
       <AnimatedModal
         open={Boolean(selectedArticle)}
@@ -1501,6 +1107,446 @@ export function JournalAndPoliciesSection() {
           </div>
         )}
       </AnimatedModal>
+    </>
+  );
+}
+
+export interface PoliciesPageViewProps {
+  initialTab?: PolicyKey;
+  headingLevel?: "h1" | "h2";
+  syncQuery?: boolean;
+}
+
+export function PoliciesPageView({
+  initialTab = "inspection",
+  headingLevel = "h1",
+  syncQuery = true,
+}: PoliciesPageViewProps = {}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [prevInitialTab, setPrevInitialTab] = useState<PolicyKey>(initialTab);
+  const [selectedPolicyTab, setSelectedPolicyTab] =
+    useState<PolicyKey>(initialTab);
+
+  if (initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
+    setSelectedPolicyTab(initialTab);
+  }
+
+  const activePolicyMeta = useMemo(
+    () =>
+      POLICY_TABS.find((tab) => tab.key === selectedPolicyTab) || POLICY_TABS[0],
+    [selectedPolicyTab]
+  );
+
+  function handleSelectPolicyTab(tab: PolicyKey) {
+    setSelectedPolicyTab(tab);
+    if (syncQuery) {
+      router.replace(`${pathname}?tab=${tab}`, { scroll: false });
+    }
+  }
+
+  const TitleTag = headingLevel;
+
+  return (
+    <section className="h2h-section h2h-section-cream" id="policies">
+      <div className="h2h-container">
+        <EditorialReveal>
+          <div className="h2h-section-header">
+            <div>
+              <span className="h2h-eyebrow">
+                BẢO CHỨNG HYPE2HAND · CHUẨN MỰC GIAO DỊCH
+              </span>
+              <TitleTag className="h2h-section-title">
+                Kiểm Định 7 Bước &amp; Bộ Chính Sách Nền Tảng
+              </TitleTag>
+              <p className="h2h-section-subtitle">
+                Khung bảo vệ toàn diện cho người mua Blindbox B2C nguyên seal
+                và các nhà sưu tầm giao dịch C2C tại Việt Nam.
+              </p>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "10px",
+                alignItems: "center",
+              }}
+            >
+              <Link href="/blindbox" className="h2h-btn h2h-btn-outline">
+                Sàn Blindbox →
+              </Link>
+              <Link href="/auctions" className="h2h-btn h2h-btn-obsidian">
+                Sàn Đấu giá →
+              </Link>
+            </div>
+          </div>
+        </EditorialReveal>
+
+        {/* Policy Tabs synced with PolicyKey & ?tab=... */}
+        <div
+          className="h2h-pill-row"
+          role="tablist"
+          aria-label="Danh mục chính sách Hype2Hand"
+          style={{ marginBottom: "var(--space-24)" }}
+        >
+          {POLICY_TABS.map((tab) => {
+            const isSelected = selectedPolicyTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                className={`h2h-pill ${isSelected ? "h2h-pill-active" : ""}`}
+                onClick={() => handleSelectPolicyTab(tab.key)}
+                style={{ padding: "10px 18px" }}
+              >
+                {tab.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Policy Panel */}
+        <div
+          role="tabpanel"
+          aria-label={activePolicyMeta.title}
+          className="h2h-card"
+          style={{
+            padding: "clamp(24px, 3vw, 36px)",
+            background: "var(--color-ivory)",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "flex-end",
+              justifyContent: "space-between",
+              gap: "16px",
+              paddingBottom: "var(--space-24)",
+              borderBottom: "1px solid var(--color-sand)",
+              marginBottom: "var(--space-24)",
+            }}
+          >
+            <div>
+              <span className="h2h-eyebrow">{activePolicyMeta.eyebrow}</span>
+              <h2
+                className="h2h-serif"
+                style={{
+                  margin: "8px 0 6px",
+                  fontSize: "clamp(22px, 2.4vw, 30px)",
+                  lineHeight: 1.2,
+                }}
+              >
+                {activePolicyMeta.title}
+              </h2>
+              <p
+                style={{
+                  margin: 0,
+                  color: "var(--color-taupe)",
+                  fontSize: "14px",
+                  maxWidth: "680px",
+                }}
+              >
+                {activePolicyMeta.subtitle}
+              </p>
+            </div>
+            <span className="h2h-badge h2h-badge-limited">
+              Áp dụng chính thức 2026
+            </span>
+          </div>
+
+          {selectedPolicyTab === "inspection" && (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns:
+                  "repeat(auto-fit, minmax(min(260px, 100%), 1fr))",
+                gap: "16px",
+              }}
+            >
+              {INSPECTION_STEPS.map((item) => (
+                <div
+                  key={item.step}
+                  style={{
+                    padding: "20px",
+                    borderRadius: "var(--radius-md)",
+                    background: "var(--color-warm-cream)",
+                    border: "1px solid var(--color-sand)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                    }}
+                  >
+                    <span
+                      className="h2h-serif"
+                      style={{
+                        fontSize: "24px",
+                        fontWeight: 700,
+                        color: "var(--color-champagne)",
+                        lineHeight: 1,
+                      }}
+                    >
+                      {item.step}
+                    </span>
+                    <span className="h2h-badge h2h-badge-new">{item.tag}</span>
+                  </div>
+                  <h3
+                    style={{
+                      margin: "4px 0 0",
+                      fontSize: "15px",
+                      fontWeight: 700,
+                      color: "var(--color-obsidian)",
+                    }}
+                  >
+                    {item.title}
+                  </h3>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "13px",
+                      lineHeight: 1.6,
+                      color: "var(--color-deep-brown)",
+                    }}
+                  >
+                    {item.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {selectedPolicyTab === "privacy" && (
+            <div className="h2h-grid-2">
+              {PRIVACY_PILLARS.map((pillar) => (
+                <div
+                  key={pillar.title}
+                  style={{
+                    padding: "22px",
+                    borderRadius: "var(--radius-md)",
+                    background: "var(--color-warm-cream)",
+                    border: "1px solid var(--color-sand)",
+                    display: "grid",
+                    gap: "10px",
+                  }}
+                >
+                  <div>
+                    <span className="h2h-badge h2h-badge-limited">
+                      {pillar.badge}
+                    </span>
+                    <h3
+                      className="h2h-serif"
+                      style={{
+                        margin: "10px 0 0",
+                        fontSize: "19px",
+                        color: "var(--color-obsidian)",
+                      }}
+                    >
+                      {pillar.title}
+                    </h3>
+                  </div>
+                  <ul
+                    style={{
+                      margin: 0,
+                      paddingLeft: "18px",
+                      display: "grid",
+                      gap: "8px",
+                      fontSize: "14px",
+                      lineHeight: 1.6,
+                      color: "var(--color-deep-brown)",
+                    }}
+                  >
+                    {pillar.points.map((point) => (
+                      <li key={point}>{point}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {selectedPolicyTab === "returns" && (
+            <div className="h2h-grid-2">
+              <div
+                style={{
+                  padding: "24px",
+                  borderRadius: "var(--radius-md)",
+                  background: "var(--color-warm-cream)",
+                  border: "1px solid var(--color-sand)",
+                  display: "grid",
+                  gap: "12px",
+                  alignContent: "start",
+                }}
+              >
+                <span className="h2h-badge h2h-badge-live">
+                  Kênh B2C · Blindbox Nguyên Seal
+                </span>
+                <h3
+                  className="h2h-serif"
+                  style={{ margin: 0, fontSize: "20px" }}
+                >
+                  Quy định Đổi mới &amp; Miễn trừ Bóc Seal
+                </h3>
+                <ul
+                  style={{
+                    margin: 0,
+                    paddingLeft: "18px",
+                    display: "grid",
+                    gap: "10px",
+                    fontSize: "14px",
+                    lineHeight: 1.65,
+                    color: "var(--color-deep-brown)",
+                  }}
+                >
+                  <li>
+                    <strong>Hỗ trợ đổi mới 1-1:</strong> Áp dụng khi hộp còn
+                    nguyên seal nhà sản xuất nhưng bị móp vỡ nghiêm trọng hoặc
+                    giao nhầm series (yêu cầu video unbox liên tục từ lúc mở
+                    thùng carton).
+                  </li>
+                  <li>
+                    <strong>Lỗi sản xuất bên trong hộp:</strong> Hỗ trợ đối
+                    soát phụ kiện thiếu/gãy do nhà sản xuất trong vòng 48 giờ kể
+                    từ khi nhận kiện.
+                  </li>
+                  <li>
+                    <strong>Không áp dụng hoàn trả:</strong> Với hộp Blindbox đã
+                    bóc seal chỉ vì lý do nhân vật mở ra không trúng mẫu Secret
+                    mong muốn.
+                  </li>
+                </ul>
+              </div>
+
+              <div
+                style={{
+                  padding: "24px",
+                  borderRadius: "var(--radius-md)",
+                  background: "var(--color-obsidian)",
+                  color: "var(--color-ivory)",
+                  border: "1px solid rgba(182, 152, 115, 0.45)",
+                  display: "grid",
+                  gap: "12px",
+                  alignContent: "start",
+                }}
+              >
+                <span
+                  className="h2h-badge h2h-badge-limited"
+                  style={{
+                    color: "var(--color-champagne)",
+                    borderColor: "rgba(182, 152, 115, 0.55)",
+                  }}
+                >
+                  Kênh C2C · Auction &amp; Pre-Loved
+                </span>
+                <h3
+                  className="h2h-serif"
+                  style={{
+                    margin: 0,
+                    fontSize: "20px",
+                    color: "var(--color-ivory)",
+                  }}
+                >
+                  Hoàn tiền 100% Khi Sai Lệch Kiểm Định
+                </h3>
+                <ul
+                  style={{
+                    margin: 0,
+                    paddingLeft: "18px",
+                    display: "grid",
+                    gap: "10px",
+                    fontSize: "14px",
+                    lineHeight: 1.65,
+                    color: "var(--color-sand)",
+                  }}
+                >
+                  <li>
+                    <strong>Sai lệch tình trạng:</strong> Hoàn tiền toàn bộ từ
+                    quỹ ký quỹ Escrow nếu thực tế khác với{" "}
+                    <code>condition_code</code> hoặc xuất hiện lỗi ẩn không được
+                    khai báo trong <code>defects_disclosure</code>.
+                  </li>
+                  <li>
+                    <strong>Thiếu phụ kiện cam kết:</strong> Tự động giữ lại
+                    khoản thanh toán nếu thiếu dây phụ, hộp gốc hoặc thẻ đi kèm
+                    ghi trong mục <code>included_items</code>.
+                  </li>
+                  <li>
+                    <strong>Miễn trừ thay đổi ý định:</strong> Giao dịch đấu giá
+                    C2C đã chốt thắng hợp lệ và giao đúng mô tả sẽ không hỗ trợ
+                    hủy ngang vì lý do đổi ý.
+                  </li>
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {selectedPolicyTab === "disputes" && (
+            <div className="h2h-grid-2">
+              {DISPUTE_TIMELINE.map((item) => (
+                <div
+                  key={item.phase}
+                  style={{
+                    padding: "22px",
+                    borderRadius: "var(--radius-md)",
+                    background: "var(--color-warm-cream)",
+                    border: "1px solid var(--color-sand)",
+                    display: "grid",
+                    gap: "8px",
+                  }}
+                >
+                  <span className="h2h-eyebrow">{item.phase}</span>
+                  <h3
+                    className="h2h-serif"
+                    style={{
+                      margin: 0,
+                      fontSize: "19px",
+                      color: "var(--color-obsidian)",
+                    }}
+                  >
+                    {item.title}
+                  </h3>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "14px",
+                      lineHeight: 1.65,
+                      color: "var(--color-deep-brown)",
+                    }}
+                  >
+                    {item.desc}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function JournalAndPoliciesSection() {
+  const { activePolicyKey } = useStore();
+
+  return (
+    <>
+      <JournalPageView headingLevel="h2" />
+      <PoliciesPageView
+        initialTab={activePolicyKey || "inspection"}
+        headingLevel="h2"
+        syncQuery={false}
+      />
     </>
   );
 }

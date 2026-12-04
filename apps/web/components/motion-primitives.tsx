@@ -204,6 +204,7 @@ interface AnimatedModalProps {
   className?: string;
   backdropClassName?: string;
   ariaLabel?: string;
+  zIndex?: number;
 }
 
 export function AnimatedModal({
@@ -213,6 +214,7 @@ export function AnimatedModal({
   className,
   backdropClassName,
   ariaLabel,
+  zIndex = 45,
 }: AnimatedModalProps) {
   const prefersReduced = useReducedMotion();
 
@@ -226,7 +228,7 @@ export function AnimatedModal({
             style={{
               position: "fixed",
               inset: 0,
-              zIndex: 44,
+              zIndex: zIndex - 1,
               backgroundColor: "rgba(20, 17, 15, 0.56)",
             }}
             initial={{ opacity: 0 }}
@@ -243,6 +245,7 @@ export function AnimatedModal({
           <motion.div
             key="modal-surface"
             className={className}
+            style={{ zIndex }}
             role="dialog"
             aria-modal="true"
             aria-label={ariaLabel}

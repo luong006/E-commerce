@@ -1,58 +1,53 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AnimatedDrawer } from "@/components/motion-primitives";
 import { useStore, type PolicyKey } from "@/components/store-context";
 import { MOTION_TRANSITION, REDUCED_TRANSITION } from "@/lib/motion";
 
 const NAV_LINKS = [
-  { href: "#hero", label: "Khám phá" },
-  { href: "#marketplace", label: "Marketplace" },
-  { href: "#blindbox", label: "Blindbox" },
-  { href: "#auctions", label: "Đấu giá" },
-  { href: "#journal", label: "Tạp chí" },
-  { href: "#policies", label: "Chính sách" },
+  { href: "/", label: "Trang chủ" },
+  { href: "/blindbox", label: "Blindbox" },
+  { href: "/auctions", label: "Đấu giá" },
+  { href: "/journal", label: "Journal" },
+  { href: "/policies", label: "Chính sách" },
 ] as const;
 
+const POLICY_LINKS: ReadonlyArray<{ key: PolicyKey; label: string }> = [
+  { key: "inspection", label: "Quy trình kiểm định" },
+  { key: "returns", label: "Đổi trả & Hoàn tiền" },
+  { key: "disputes", label: "Giải quyết tranh chấp" },
+  { key: "privacy", label: "Chính sách bảo mật" },
+];
+
+function isRouteActive(pathname: string, href: string): boolean {
+  if (href === "/") {
+    return pathname === "/";
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 export function SiteHeader() {
+  const pathname = usePathname() || "/";
   const {
     user,
     cartCount,
     setCartDrawerOpen,
     setAuthModalOpen,
-    setDashboardOpen,
     logout,
   } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  function focusMarketplaceSearch() {
-    setMobileMenuOpen(false);
-    if (typeof document === "undefined") return;
-    const section = document.getElementById("marketplace");
-    section?.scrollIntoView({ behavior: "smooth" });
-    window.setTimeout(() => {
-      const input = document.getElementById(
-        "marketplace-search"
-      ) as HTMLInputElement | null;
-      input?.focus();
-    }, 350);
-  }
-
-  function handleAccountClick() {
-    setMobileMenuOpen(false);
-    if (user) {
-      setDashboardOpen(true);
-    } else {
-      setAuthModalOpen(true);
-    }
-  }
+  const isDashboardActive = isRouteActive(pathname, "/dashboard");
 
   return (
     <>
       <header className="h2h-header">
         <div className="h2h-header-inner">
-          <a className="h2h-brand" href="#hero" aria-label="Hype2Hand Trang chủ">
+          <Link className="h2h-brand" href="/" aria-label="Hype2Hand Trang chủ">
             <span className="h2h-brand-mark" aria-hidden="true">
               ✦
             </span>
@@ -60,23 +55,32 @@ export function SiteHeader() {
               <strong>HYPE2HAND</strong>
               <small>COLLECTIBLES</small>
             </span>
-          </a>
+          </Link>
 
           <nav className="h2h-nav" aria-label="Điều hướng chính">
-            {NAV_LINKS.map((link) => (
-              <a key={link.href} className="h2h-nav-link" href={link.href}>
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) => {
+              const active = isRouteActive(pathname, link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={
+                    active ? "h2h-nav-link h2h-nav-link-active" : "h2h-nav-link"
+                  }
+                  aria-current={active ? "page" : undefined}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
           </nav>
 
           <div className="h2h-header-actions">
-            <button
-              type="button"
+            <Link
+              href="/blindbox"
               className="h2h-icon-btn h2h-desktop-only"
-              onClick={focusMarketplaceSearch}
-              aria-label="Tìm kiếm vật phẩm"
-              title="Tìm kiếm"
+              aria-label="Tìm kiếm vật phẩm trên Sàn Blindbox"
+              title="Tìm kiếm trên Sàn Blindbox"
             >
               <svg
                 width="18"
@@ -92,32 +96,57 @@ export function SiteHeader() {
                 <circle cx="11" cy="11" r="7" />
                 <path d="m20 20-3.5-3.5" />
               </svg>
-            </button>
+            </Link>
 
-            <button
-              type="button"
-              className="h2h-account-btn h2h-desktop-only"
-              onClick={handleAccountClick}
-              aria-label={user ? "Mở bảng điều khiển tài khoản" : "Đăng nhập tài khoản"}
-            >
-              <svg
-                width="17"
-                height="17"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+            {user ? (
+              <Link
+                href="/dashboard"
+                className={`h2h-account-btn h2h-desktop-only${
+                  isDashboardActive ? " h2h-account-btn-active" : ""
+                }`}
+                aria-label={`Mở Dashboard tài khoản ${user.display_name}`}
+                aria-current={isDashboardActive ? "page" : undefined}
               >
-                <circle cx="12" cy="8" r="4" />
-                <path d="M5 20a7 7 0 0 1 14 0" />
-              </svg>
-              <span className="h2h-account-label">
-                {user ? user.display_name : "Tài khoản"}
-              </span>
-            </button>
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M5 20a7 7 0 0 1 14 0" />
+                </svg>
+                <span className="h2h-account-label">{user.display_name}</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="h2h-account-btn h2h-desktop-only"
+                onClick={() => setAuthModalOpen(true)}
+                aria-label="Đăng nhập hoặc đăng ký tài khoản"
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M5 20a7 7 0 0 1 14 0" />
+                </svg>
+                <span className="h2h-account-label">Tài khoản</span>
+              </button>
+            )}
 
             {user && (
               <button
@@ -200,34 +229,49 @@ export function SiteHeader() {
         </div>
 
         <nav className="h2h-mobile-nav" aria-label="Điều hướng di động">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="h2h-mobile-nav-link"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              <span>{link.label}</span>
-              <span aria-hidden="true">→</span>
-            </a>
-          ))}
+          {NAV_LINKS.map((link) => {
+            const active = isRouteActive(pathname, link.href);
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={
+                  active
+                    ? "h2h-mobile-nav-link h2h-mobile-nav-link-active"
+                    : "h2h-mobile-nav-link"
+                }
+                aria-current={active ? "page" : undefined}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <span>{link.label}</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="h2h-mobile-actions">
-          <button
-            type="button"
-            className="h2h-btn h2h-btn-outline h2h-btn-full"
-            onClick={focusMarketplaceSearch}
-          >
-            Tìm kiếm sản phẩm
-          </button>
-          <button
-            type="button"
-            className="h2h-btn h2h-btn-obsidian h2h-btn-full"
-            onClick={handleAccountClick}
-          >
-            {user ? `Dashboard · ${user.display_name}` : "Đăng nhập / Đăng ký"}
-          </button>
+          {user ? (
+            <Link
+              href="/dashboard"
+              className="h2h-btn h2h-btn-obsidian h2h-btn-full"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              Dashboard · {user.display_name}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="h2h-btn h2h-btn-obsidian h2h-btn-full"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setAuthModalOpen(true);
+              }}
+            >
+              Đăng nhập / Đăng ký
+            </button>
+          )}
+
           <button
             type="button"
             className="h2h-btn h2h-btn-outline h2h-btn-full"
@@ -238,6 +282,7 @@ export function SiteHeader() {
           >
             Mở giỏ hàng ({cartCount})
           </button>
+
           {user && (
             <button
               type="button"
@@ -259,18 +304,11 @@ export function SiteHeader() {
 export function SiteFooter() {
   const { setActivePolicyKey } = useStore();
 
-  function openPolicy(key: PolicyKey) {
-    setActivePolicyKey(key);
-    if (typeof document !== "undefined") {
-      document.getElementById("policies")?.scrollIntoView({ behavior: "smooth" });
-    }
-  }
-
   return (
     <footer className="h2h-footer">
       <div className="h2h-footer-grid">
         <div className="h2h-footer-brand">
-          <div className="h2h-brand">
+          <Link href="/" className="h2h-brand" aria-label="Hype2Hand Trang chủ">
             <span className="h2h-brand-mark" aria-hidden="true">
               ✦
             </span>
@@ -278,7 +316,7 @@ export function SiteFooter() {
               <strong>HYPE2HAND</strong>
               <small>COLLECTIBLES</small>
             </span>
-          </div>
+          </Link>
           <p className="h2h-footer-copy">
             Sàn giao dịch tuyển chọn cho văn hóa sưu tầm đương đại: Blindbox
             nguyên seal B2C, vật phẩm di sản và đấu giá C2C minh bạch.
@@ -287,26 +325,24 @@ export function SiteFooter() {
 
         <div className="h2h-footer-col">
           <p className="h2h-footer-heading">Khám phá</p>
-          <a href="#marketplace">Marketplace tuyển chọn</a>
-          <a href="#blindbox">Blindbox Studio</a>
-          <a href="#auctions">Phòng đấu giá</a>
-          <a href="#journal">Tạp chí sưu tầm</a>
+          <Link href="/">Trang chủ Editorial</Link>
+          <Link href="/blindbox">Sàn Blindbox B2C</Link>
+          <Link href="/auctions">Sàn Đấu giá C2C</Link>
+          <Link href="/journal">Hype2Hand Journal</Link>
+          <Link href="/dashboard">Tài khoản & Dashboard</Link>
         </div>
 
         <div className="h2h-footer-col">
           <p className="h2h-footer-heading">Chính sách & Bảo chứng</p>
-          <button type="button" onClick={() => openPolicy("inspection")}>
-            Quy trình kiểm định
-          </button>
-          <button type="button" onClick={() => openPolicy("returns")}>
-            Đổi trả & Hoàn tiền
-          </button>
-          <button type="button" onClick={() => openPolicy("disputes")}>
-            Giải quyết tranh chấp
-          </button>
-          <button type="button" onClick={() => openPolicy("privacy")}>
-            Chính sách bảo mật
-          </button>
+          {POLICY_LINKS.map((item) => (
+            <Link
+              key={item.key}
+              href={`/policies?tab=${item.key}`}
+              onClick={() => setActivePolicyKey(item.key)}
+            >
+              {item.label}
+            </Link>
+          ))}
         </div>
       </div>
 

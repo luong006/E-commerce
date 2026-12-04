@@ -8,6 +8,7 @@ import {
   BidHighlightPulse,
   CollectibleCardMotion,
   EditorialReveal,
+  HeroLineReveal,
   LuxuryButtonMotion,
 } from "@/components/motion-primitives";
 import { useStore } from "@/components/store-context";
@@ -21,6 +22,7 @@ import type {
 } from "@/lib/types";
 
 type LotFilter = "all" | "live" | "scheduled" | "ended";
+type LotSort = "ending_soon" | "price_asc" | "price_desc" | "most_bids";
 
 interface UserBidRecord {
   bidId: string;
@@ -48,39 +50,45 @@ function isEndedStatus(status: AuctionStatus): boolean {
 
 function getStatusMeta(status: AuctionStatus): {
   label: string;
+  detailLabel: string;
   badgeClass: string;
   isLive: boolean;
 } {
   if (status === "live") {
     return {
       label: "Live Auction",
+      detailLabel: "Live Auction",
       badgeClass: "h2h-badge h2h-badge-live",
       isLive: true,
     };
   }
   if (status === "scheduled") {
     return {
-      label: "Sắp diễn ra",
+      label: "Sắp mở",
+      detailLabel: "Sắp mở (Scheduled)",
       badgeClass: "h2h-badge h2h-badge-limited",
       isLive: false,
     };
   }
   if (status === "ended_with_winner") {
     return {
-      label: "Đã chốt người thắng",
+      label: "Đã kết thúc",
+      detailLabel: "Đã chốt người thắng",
       badgeClass: "h2h-badge h2h-badge-sold",
       isLive: false,
     };
   }
   if (status === "ended_no_bids") {
     return {
-      label: "Đã kết thúc (Chưa có bid)",
+      label: "Đã kết thúc",
+      detailLabel: "Đã kết thúc (Chưa có bid)",
       badgeClass: "h2h-badge h2h-badge-sold",
       isLive: false,
     };
   }
   return {
     label: "Đã kết thúc",
+    detailLabel: "Đã kết thúc",
     badgeClass: "h2h-badge h2h-badge-sold",
     isLive: false,
   };
@@ -101,11 +109,17 @@ function formatDateTimeVi(iso: string, mounted: boolean): string {
   }).format(date);
 }
 
+function parseTimestampMs(iso: string | null | undefined): number {
+  if (!iso) return Number.MAX_SAFE_INTEGER;
+  const ms = new Date(iso).getTime();
+  return Number.isNaN(ms) ? Number.MAX_SAFE_INTEGER : ms;
+}
+
 function computeCountdown(
   targetIso: string | null | undefined,
   nowMs: number | null
 ): CountdownParts {
-  if (!targetIso || nowMs === null) {
+  if (nowMs === null) {
     return {
       days: "--",
       hours: "--",
@@ -113,6 +127,16 @@ function computeCountdown(
       seconds: "--",
       hasTarget: Boolean(targetIso),
       expired: false,
+    };
+  }
+  if (!targetIso) {
+    return {
+      days: "00",
+      hours: "00",
+      minutes: "00",
+      seconds: "00",
+      hasTarget: false,
+      expired: true,
     };
   }
   const targetMs = new Date(targetIso).getTime();
@@ -147,20 +171,39 @@ function pickFeaturedAuction(auctions: AuctionSummary[]): AuctionSummary | null 
   if (auctions.length === 0) return null;
   const liveLots = auctions
     .filter((item) => item.status === "live")
-    .sort(
-      (a, b) => new Date(a.ends_at).getTime() - new Date(b.ends_at).getTime()
-    );
+    .sort((a, b) => parseTimestampMs(a.ends_at) - parseTimestampMs(b.ends_at));
   if (liveLots.length > 0) return liveLots[0];
 
   const scheduledLots = auctions
     .filter((item) => item.status === "scheduled")
     .sort(
-      (a, b) =>
-        new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
+      (a, b) => parseTimestampMs(a.starts_at) - parseTimestampMs(b.starts_at)
     );
   if (scheduledLots.length > 0) return scheduledLots[0];
 
   return auctions[0];
+}
+
+function getEffectivePriceMinor(lot: AuctionSummary): number {
+  return lot.current_bid_minor ?? lot.starting_bid_minor;
+}
+
+function compareEndingSoon(a: AuctionSummary, b: AuctionSummary): number {
+  const rank = (status: AuctionStatus): number => {
+    if (status === "live") return 0;
+    if (status === "scheduled") return 1;
+    return 2;
+  };
+  const rankDiff = rank(a.status) - rank(b.status);
+  if (rankDiff !== 0) return rankDiff;
+
+  if (a.status === "live") {
+    return parseTimestampMs(a.ends_at) - parseTimestampMs(b.ends_at);
+  }
+  if (a.status === "scheduled") {
+    return parseTimestampMs(a.starts_at) - parseTimestampMs(b.starts_at);
+  }
+  return parseTimestampMs(b.ends_at) - parseTimestampMs(a.ends_at);
 }
 
 function useSecondTicker(): { mounted: boolean; nowMs: number | null } {
@@ -215,6 +258,25 @@ function HeartIcon({ filled }: { filled: boolean }) {
   );
 }
 
+function SearchIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
 function AuctionLotCard({
   lot,
   wishlisted,
@@ -238,7 +300,7 @@ function AuctionLotCard({
     includedItems: lot.included_items,
   });
   const hasSecondary = Boolean(media.secondary);
-  const displayPrice = lot.current_bid_minor ?? lot.starting_bid_minor;
+  const displayPrice = getEffectivePriceMinor(lot);
   const targetTime =
     lot.status === "scheduled"
       ? lot.starts_at
@@ -246,6 +308,7 @@ function AuctionLotCard({
         ? lot.ends_at
         : null;
   const countdown = computeCountdown(targetTime, nowMs);
+  const ended = isEndedStatus(lot.status);
 
   return (
     <CollectibleCardMotion>
@@ -255,7 +318,7 @@ function AuctionLotCard({
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
-        {/* Media Frame */}
+        {/* Studio Media Frame */}
         <div
           style={{
             position: "relative",
@@ -363,7 +426,7 @@ function AuctionLotCard({
             <HeartIcon filled={wishlisted} />
           </motion.button>
 
-          {/* Bottom Countdown / Condition Strip */}
+          {/* Bottom Condition & Client-Safe Countdown Strip */}
           <div
             style={{
               position: "absolute",
@@ -372,7 +435,7 @@ function AuctionLotCard({
               bottom: 0,
               padding: "24px 14px 10px",
               background:
-                "linear-gradient(180deg, transparent 0%, rgba(20, 17, 15, 0.84) 100%)",
+                "linear-gradient(180deg, transparent 0%, rgba(20, 17, 15, 0.86) 100%)",
               color: "var(--color-ivory)",
               display: "flex",
               alignItems: "center",
@@ -394,7 +457,7 @@ function AuctionLotCard({
             >
               {lot.condition_code}
             </span>
-            {targetTime && (
+            {targetTime ? (
               <span
                 style={{
                   fontVariantNumeric: "tabular-nums",
@@ -405,6 +468,15 @@ function AuctionLotCard({
                 {lot.status === "scheduled" ? "Mở sau " : "Còn "}
                 {countdown.days}d {countdown.hours}h {countdown.minutes}m{" "}
                 {countdown.seconds}s
+              </span>
+            ) : (
+              <span
+                style={{
+                  color: "var(--color-sand)",
+                  fontWeight: 500,
+                }}
+              >
+                Phiên đã đóng
               </span>
             )}
           </div>
@@ -422,13 +494,14 @@ function AuctionLotCard({
             }}
           >
             <span className="h2h-eyebrow">
-              {lot.seller_name || "Market Creator C2C"}
+              C2C · {lot.seller_name || "Market Creator"}
             </span>
             <span
               style={{
                 fontSize: 12,
                 fontWeight: 600,
                 color: "var(--color-taupe)",
+                fontVariantNumeric: "tabular-nums",
               }}
             >
               {lot.bid_count} lượt bid
@@ -461,6 +534,35 @@ function AuctionLotCard({
             {lot.description}
           </p>
 
+          {/* Summary Defects Disclosure (C2C Transparency) */}
+          <div
+            style={{
+              marginTop: 4,
+              padding: "8px 10px",
+              borderRadius: "var(--radius-sm)",
+              background: "var(--color-warm-cream)",
+              border: "1px solid rgba(215, 200, 180, 0.85)",
+              fontSize: 12,
+              lineHeight: 1.45,
+              color: "var(--color-deep-brown)",
+            }}
+          >
+            <span style={{ fontWeight: 600, color: "var(--color-obsidian)" }}>
+              Khuyết điểm:{" "}
+            </span>
+            <span
+              style={{
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+              }}
+            >
+              {lot.defects_disclosure?.trim() ||
+                "Không ghi nhận khuyết điểm đáng kể"}
+            </span>
+          </div>
+
           <div
             style={{
               marginTop: "auto",
@@ -489,7 +591,9 @@ function AuctionLotCard({
                     color: "var(--color-taupe)",
                   }}
                 >
-                  {lot.current_bid_minor ? "Giá hiện tại" : "Giá khởi điểm"}
+                  {lot.current_bid_minor !== null
+                    ? "Giá hiện tại"
+                    : "Giá khởi điểm"}
                 </div>
                 <div
                   className="h2h-serif"
@@ -530,15 +634,15 @@ function AuctionLotCard({
               <button
                 type="button"
                 className={
-                  isEndedStatus(lot.status)
+                  ended
                     ? "h2h-btn h2h-btn-outline h2h-btn-full"
                     : "h2h-btn h2h-btn-obsidian h2h-btn-full"
                 }
                 onClick={onOpenDetail}
               >
-                {isEndedStatus(lot.status)
+                {ended
                   ? "Xem kết quả phiên →"
-                  : "Đặt giá ngay (Place Bid)"}
+                  : "Vào Phòng Đấu Giá / Đặt giá →"}
               </button>
             </LuxuryButtonMotion>
           </div>
@@ -552,11 +656,14 @@ export function AuctionSection() {
   const {
     auctions,
     loadingAuctions,
+    refreshAuctions,
     openAuctionDetail,
     isWishlisted,
     toggleWishlist,
   } = useStore();
   const [lotFilter, setLotFilter] = useState<LotFilter>("all");
+  const [lotSort, setLotSort] = useState<LotSort>("ending_soon");
+  const [searchText, setSearchText] = useState("");
   const { mounted, nowMs } = useSecondTicker();
   const effectiveNowMs = mounted ? nowMs : null;
 
@@ -587,148 +694,186 @@ export function AuctionSection() {
   }, [auctions]);
 
   const filteredLots = useMemo(() => {
-    if (lotFilter === "all") return auctions;
-    if (lotFilter === "live") {
-      return auctions.filter((lot) => lot.status === "live");
-    }
-    if (lotFilter === "scheduled") {
-      return auctions.filter((lot) => lot.status === "scheduled");
-    }
-    return auctions.filter((lot) => isEndedStatus(lot.status));
-  }, [auctions, lotFilter]);
+    const query = searchText.trim().toLowerCase();
+
+    const matched = auctions.filter((lot) => {
+      if (lotFilter === "live" && lot.status !== "live") return false;
+      if (lotFilter === "scheduled" && lot.status !== "scheduled") return false;
+      if (lotFilter === "ended" && !isEndedStatus(lot.status)) return false;
+
+      if (!query) return true;
+      const haystack = [
+        lot.title,
+        lot.seller_name,
+        lot.condition_code,
+        lot.description,
+        lot.defects_disclosure,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+
+    return [...matched].sort((a, b) => {
+      if (lotSort === "price_asc") {
+        return getEffectivePriceMinor(a) - getEffectivePriceMinor(b);
+      }
+      if (lotSort === "price_desc") {
+        return getEffectivePriceMinor(b) - getEffectivePriceMinor(a);
+      }
+      if (lotSort === "most_bids") {
+        if (b.bid_count !== a.bid_count) {
+          return b.bid_count - a.bid_count;
+        }
+        return getEffectivePriceMinor(b) - getEffectivePriceMinor(a);
+      }
+      return compareEndingSoon(a, b);
+    });
+  }, [auctions, lotFilter, lotSort, searchText]);
+
+  const hasActiveCriteria =
+    lotFilter !== "all" ||
+    lotSort !== "ending_soon" ||
+    searchText.trim().length > 0;
 
   const countdownLabel = !featuredAuction
     ? "Phiên đấu giá di sản sắp mở"
     : featuredAuction.status === "live"
       ? "Phiên đang diễn ra · Kết thúc sau"
       : featuredAuction.status === "scheduled"
-        ? "Phiên sắp bắt đầu · Mở cửa sau"
+        ? "Phiên sắp mở · Bắt đầu sau"
         : "Phiên đấu giá đã hoàn tất";
 
   return (
     <section id="auctions" aria-label="The Auction House">
-      {/* Upper Block: Dark Obsidian Heritage Luxury Hero + Live Countdown */}
+      {/* Upper Block: Dark Obsidian Heritage Luxury Hero + 4-Cell Countdown */}
       <div
         style={{
           background:
-            "radial-gradient(circle at 78% 22%, rgba(182, 152, 115, 0.18), transparent 52%), linear-gradient(160deg, var(--color-obsidian) 0%, var(--color-deep-brown) 100%)",
+            "radial-gradient(circle at 78% 20%, rgba(182, 152, 115, 0.2), transparent 52%), linear-gradient(160deg, var(--color-obsidian) 0%, var(--color-deep-brown) 100%)",
           color: "var(--color-ivory)",
-          paddingBlock: "clamp(56px, 7vw, 96px)",
+          paddingBlock: "clamp(48px, 6.5vw, 88px)",
           borderTop: "1px solid rgba(182, 152, 115, 0.25)",
         }}
       >
         <div className="h2h-container">
-          <EditorialReveal>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
+              gap: "clamp(28px, 4vw, 56px)",
+              alignItems: "center",
+            }}
+          >
+            {/* Hero Copy */}
             <div
               style={{
-                display: "grid",
-                gridTemplateColumns:
-                  "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
-                gap: "clamp(28px, 4vw, 56px)",
-                alignItems: "center",
+                display: "flex",
+                flexDirection: "column",
+                gap: "18px",
               }}
             >
-              {/* Hero Copy */}
+              <span
+                className="h2h-eyebrow"
+                style={{ color: "var(--color-champagne)" }}
+              >
+                04 · HERITAGE LUXURY · MARKET CREATOR C2C
+              </span>
+
+              <h1
+                className="h2h-serif"
+                style={{
+                  margin: 0,
+                  fontSize: "clamp(34px, 4.4vw, 56px)",
+                  fontWeight: 600,
+                  lineHeight: 1.08,
+                  letterSpacing: "-0.02em",
+                  color: "var(--color-ivory)",
+                }}
+              >
+                <HeroLineReveal index={0}>The Auction House</HeroLineReveal>
+                <HeroLineReveal index={1}>
+                  <span style={{ color: "var(--color-champagne)", fontStyle: "italic" }}>
+                    Đấu giá C2C Kiểm định.
+                  </span>
+                </HeroLineReveal>
+              </h1>
+
+              <p
+                style={{
+                  margin: 0,
+                  maxWidth: "540px",
+                  fontSize: "15px",
+                  lineHeight: 1.75,
+                  color: "var(--color-sand)",
+                }}
+              >
+                Sàn Market Creator C2C dành riêng cho vật phẩm sưu tầm hiếm có.
+                Mỗi lô đấu giá đều công khai hồ sơ nguồn gốc, mã tình trạng,
+                khuyết điểm thực tế và phụ kiện đi kèm trước khi bước vào phòng
+                đấu giá trực tiếp.
+              </p>
+
               <div
                 style={{
                   display: "flex",
-                  flexDirection: "column",
-                  gap: "18px",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: "12px",
+                  marginTop: "6px",
                 }}
               >
-                <span
-                  className="h2h-eyebrow"
-                  style={{ color: "var(--color-champagne)" }}
-                >
-                  04 · HERITAGE LUXURY · MARKET CREATOR C2C
-                </span>
+                <LuxuryButtonMotion>
+                  <a
+                    href="#auction-lots"
+                    className="h2h-btn h2h-btn-champagne"
+                  >
+                    Khám phá Lô Đấu giá →
+                  </a>
+                </LuxuryButtonMotion>
 
-                <h2
-                  className="h2h-serif"
-                  style={{
-                    margin: 0,
-                    fontSize: "clamp(32px, 4.2vw, 52px)",
-                    fontWeight: 600,
-                    lineHeight: 1.08,
-                    letterSpacing: "-0.02em",
-                    color: "var(--color-ivory)",
-                  }}
-                >
-                  The Auction House · Đấu giá C2C Kiểm định
-                </h2>
-
-                <p
-                  style={{
-                    margin: 0,
-                    maxWidth: "540px",
-                    fontSize: "15px",
-                    lineHeight: 1.75,
-                    color: "var(--color-sand)",
-                  }}
-                >
-                  Sàn Market Creator C2C dành riêng cho vật phẩm sưu tầm hiếm có.
-                  Mỗi lô đấu giá đều được kiểm duyệt hồ sơ nguồn gốc, công khai
-                  khuyết điểm và phụ kiện đi kèm trước khi bước vào phòng đấu
-                  giá trực tiếp.
-                </p>
-
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    gap: "12px",
-                    marginTop: "6px",
-                  }}
-                >
+                {featuredAuction && (
                   <LuxuryButtonMotion>
-                    <a
-                      href="#auction-lots"
-                      className="h2h-btn h2h-btn-champagne"
+                    <button
+                      type="button"
+                      className="h2h-btn h2h-btn-outline"
+                      style={{
+                        borderColor: "rgba(182, 152, 115, 0.55)",
+                        color: "var(--color-ivory)",
+                      }}
+                      onClick={() =>
+                        void openAuctionDetail(
+                          featuredAuction.auction_session_id
+                        )
+                      }
                     >
-                      Khám phá Lô Đấu giá →
-                    </a>
+                      Vào Phòng Đấu Giá Nổi Bật
+                    </button>
                   </LuxuryButtonMotion>
-
-                  {featuredAuction && (
-                    <LuxuryButtonMotion>
-                      <button
-                        type="button"
-                        className="h2h-btn h2h-btn-outline"
-                        style={{
-                          borderColor: "rgba(182, 152, 115, 0.55)",
-                          color: "var(--color-ivory)",
-                        }}
-                        onClick={() =>
-                          void openAuctionDetail(
-                            featuredAuction.auction_session_id
-                          )
-                        }
-                      >
-                        Đặt giá phiên nổi bật
-                      </button>
-                    </LuxuryButtonMotion>
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "16px",
-                    paddingTop: "8px",
-                    fontSize: "12px",
-                    color: "var(--color-champagne)",
-                    letterSpacing: "0.04em",
-                  }}
-                >
-                  <span>✦ Kiểm định C2C minh bạch</span>
-                  <span>✦ Công khai khuyết điểm & phụ kiện</span>
-                  <span>✦ Bước giá thời gian thực</span>
-                </div>
+                )}
               </div>
 
-              {/* Hero Visual */}
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "16px",
+                  paddingTop: "8px",
+                  fontSize: "12px",
+                  color: "var(--color-champagne)",
+                  letterSpacing: "0.04em",
+                }}
+              >
+                <span>✦ Kiểm định C2C minh bạch</span>
+                <span>✦ Công khai khuyết điểm & phụ kiện</span>
+                <span>✦ Đặt giá thời gian thực</span>
+              </div>
+            </div>
+
+            {/* Hero Visual */}
+            <EditorialReveal delay={0.08}>
               <div
                 style={{
                   position: "relative",
@@ -754,7 +899,7 @@ export function AuctionSection() {
                     position: "absolute",
                     inset: 0,
                     background:
-                      "linear-gradient(180deg, transparent 55%, rgba(20, 17, 15, 0.88) 100%)",
+                      "linear-gradient(180deg, transparent 52%, rgba(20, 17, 15, 0.9) 100%)",
                     pointerEvents: "none",
                   }}
                 />
@@ -811,18 +956,18 @@ export function AuctionSection() {
                   </span>
                 </div>
               </div>
-            </div>
-          </EditorialReveal>
+            </EditorialReveal>
+          </div>
 
-          {/* Featured Auction Live Countdown Block */}
-          <EditorialReveal delay={0.12}>
+          {/* Featured Auction Live 4-Cell Countdown Bar */}
+          <EditorialReveal delay={0.14}>
             <div
               style={{
-                marginTop: "clamp(32px, 4vw, 48px)",
+                marginTop: "clamp(28px, 4vw, 44px)",
                 padding: "clamp(20px, 3vw, 32px)",
                 borderRadius: "var(--radius-lg)",
                 background:
-                  "linear-gradient(135deg, rgba(20, 17, 15, 0.82) 0%, rgba(44, 35, 28, 0.72) 100%)",
+                  "linear-gradient(135deg, rgba(20, 17, 15, 0.84) 0%, rgba(44, 35, 28, 0.76) 100%)",
                 border: "1px solid rgba(182, 152, 115, 0.35)",
                 boxShadow: "0 20px 50px rgba(0, 0, 0, 0.35)",
                 display: "grid",
@@ -846,7 +991,7 @@ export function AuctionSection() {
                     className="h2h-eyebrow"
                     style={{ color: "var(--color-champagne)" }}
                   >
-                    NEXT / LIVE AUCTION COUNTDOWN
+                    PHIÊN ĐẤU GIÁ NỔI BẬT
                   </span>
                   {featuredAuction && (
                     <span
@@ -871,7 +1016,7 @@ export function AuctionSection() {
                   )}
                 </div>
 
-                <h3
+                <h2
                   className="h2h-serif"
                   style={{
                     margin: 0,
@@ -886,33 +1031,36 @@ export function AuctionSection() {
                     : loadingAuctions
                       ? "Đang đồng bộ phiên đấu giá nổi bật..."
                       : "Chưa có phiên đấu giá đang mở"}
-                </h3>
+                </h2>
 
                 {featuredAuction && (
                   <div
                     style={{
                       display: "flex",
                       flexWrap: "wrap",
-                      gap: "16px",
+                      gap: "14px",
                       fontSize: 13,
                       color: "var(--color-sand)",
                     }}
                   >
                     <span>
-                      {featuredAuction.current_bid_minor
+                      {featuredAuction.current_bid_minor !== null
                         ? "Giá hiện tại: "
                         : "Giá khởi điểm: "}
                       <strong style={{ color: "var(--color-ivory)" }}>
-                        {formatVnd(
-                          featuredAuction.current_bid_minor ??
-                            featuredAuction.starting_bid_minor
-                        )}
+                        {formatVnd(getEffectivePriceMinor(featuredAuction))}
                       </strong>
                     </span>
                     <span>
-                      Lượt đặt giá:{" "}
+                      Lượt bid:{" "}
                       <strong style={{ color: "var(--color-champagne)" }}>
                         {featuredAuction.bid_count}
+                      </strong>
+                    </span>
+                    <span>
+                      Người bán:{" "}
+                      <strong style={{ color: "var(--color-ivory)" }}>
+                        {featuredAuction.seller_name || "Market Creator C2C"}
                       </strong>
                     </span>
                     <span>
@@ -943,7 +1091,7 @@ export function AuctionSection() {
                   <div
                     key={unit.label}
                     style={{
-                      padding: "14px 8px",
+                      padding: "14px 6px",
                       borderRadius: "var(--radius-md)",
                       background: "rgba(250, 247, 242, 0.05)",
                       border: "1px solid rgba(182, 152, 115, 0.3)",
@@ -997,7 +1145,7 @@ export function AuctionSection() {
                         )
                       }
                     >
-                      Xem & Đặt giá →
+                      Vào Phòng Đấu Giá →
                     </button>
                   </LuxuryButtonMotion>
                 ) : (
@@ -1011,7 +1159,7 @@ export function AuctionSection() {
         </div>
       </div>
 
-      {/* Lower Block: Light Featured Lots Grid */}
+      {/* Lower Block: Search, Filter, Sort & C2C Lots Grid */}
       <div
         id="auction-lots"
         className="h2h-section h2h-section-cream"
@@ -1020,43 +1168,216 @@ export function AuctionSection() {
         <div className="h2h-container">
           <div className="h2h-section-header">
             <div>
-              <span className="h2h-eyebrow">FEATURED LOTS · ĐÃ KIỂM ĐỊNH C2C</span>
+              <span className="h2h-eyebrow">
+                C2C MARKET CREATOR · LÔ ĐẤU GIÁ KIỂM ĐỊNH
+              </span>
               <h2 className="h2h-section-title">Các Lô Đấu Giá Tuyển Chọn</h2>
               <p className="h2h-section-subtitle">
-                Chọn lô sưu tầm để xem hồ sơ tình trạng, lịch sử đặt giá và tham
-                gia đấu giá trực tiếp theo bước giá tối thiểu.
+                Tìm kiếm vật phẩm hoặc người bán C2C, đối chiếu khuyết điểm công
+                khai và tham gia đặt giá trực tiếp theo bước giá tối thiểu.
               </p>
             </div>
 
-            <div className="h2h-pill-row" role="tablist" aria-label="Lọc trạng thái đấu giá">
-              {(
-                [
-                  { id: "all", label: `Tất cả (${filterCounts.all})` },
-                  { id: "live", label: `Live Auction (${filterCounts.live})` },
-                  {
-                    id: "scheduled",
-                    label: `Sắp diễn ra (${filterCounts.scheduled})`,
-                  },
-                  { id: "ended", label: `Đã kết thúc (${filterCounts.ended})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={lotFilter === tab.id}
-                  className={`h2h-pill ${
-                    lotFilter === tab.id ? "h2h-pill-active" : ""
-                  }`}
-                  onClick={() => setLotFilter(tab.id)}
+            <button
+              type="button"
+              className="h2h-btn h2h-btn-outline"
+              onClick={() => void refreshAuctions()}
+              disabled={loadingAuctions}
+            >
+              {loadingAuctions ? "Đang đồng bộ..." : "Làm mới phiên"}
+            </button>
+          </div>
+
+          {/* Search, Status Filter Tabs & Sort Bar */}
+          <div
+            style={{
+              marginBottom: "var(--space-32)",
+              padding: "var(--space-24)",
+              borderRadius: "var(--radius-md)",
+              background: "var(--color-ivory)",
+              border: "1px solid var(--color-sand)",
+              display: "grid",
+              gap: "var(--space-16)",
+            }}
+          >
+            {/* Row 1: Search Input + Sort Select */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "12px",
+                alignItems: "center",
+              }}
+            >
+              <div
+                style={{
+                  position: "relative",
+                  flex: "1 1 280px",
+                  minWidth: 0,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    left: 13,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    color: "var(--color-taupe)",
+                    display: "inline-flex",
+                    pointerEvents: "none",
+                  }}
                 >
-                  {tab.label}
-                </button>
-              ))}
+                  <SearchIcon />
+                </span>
+                <input
+                  type="search"
+                  className="h2h-input"
+                  value={searchText}
+                  onChange={(event) => setSearchText(event.target.value)}
+                  placeholder="Tìm theo tên vật phẩm, người bán C2C (seller)..."
+                  aria-label="Tìm kiếm lô đấu giá theo tên vật phẩm hoặc người bán"
+                  style={{
+                    paddingLeft: 38,
+                    paddingRight: searchText ? 68 : 14,
+                  }}
+                />
+                {searchText && (
+                  <button
+                    type="button"
+                    className="h2h-text-action"
+                    onClick={() => setSearchText("")}
+                    style={{
+                      position: "absolute",
+                      right: 12,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                    }}
+                  >
+                    Xóa
+                  </button>
+                )}
+              </div>
+
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  flex: "0 1 260px",
+                  minWidth: 0,
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: "var(--color-taupe)",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Sắp xếp:
+                </span>
+                <select
+                  className="h2h-select"
+                  value={lotSort}
+                  onChange={(event) =>
+                    setLotSort(event.target.value as LotSort)
+                  }
+                  aria-label="Sắp xếp phiên đấu giá"
+                >
+                  <option value="ending_soon">Sắp kết thúc</option>
+                  <option value="price_asc">Giá thấp → cao</option>
+                  <option value="price_desc">Giá cao → thấp</option>
+                  <option value="most_bids">Nhiều lượt bid nhất</option>
+                </select>
+              </label>
+            </div>
+
+            {/* Row 2: Status Filter Tabs + Result Count */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+              }}
+            >
+              <div
+                className="h2h-pill-row"
+                role="tablist"
+                aria-label="Lọc trạng thái đấu giá"
+              >
+                {(
+                  [
+                    {
+                      id: "all",
+                      label: `Tất cả phiên (${filterCounts.all})`,
+                    },
+                    {
+                      id: "live",
+                      label: `Đang diễn ra (Live) (${filterCounts.live})`,
+                    },
+                    {
+                      id: "scheduled",
+                      label: `Sắp mở (Scheduled) (${filterCounts.scheduled})`,
+                    },
+                    {
+                      id: "ended",
+                      label: `Đã kết thúc (${filterCounts.ended})`,
+                    },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={lotFilter === tab.id}
+                    className={`h2h-pill ${
+                      lotFilter === tab.id ? "h2h-pill-active" : ""
+                    }`}
+                    onClick={() => setLotFilter(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 12,
+                  fontSize: 12,
+                  color: "var(--color-taupe)",
+                }}
+              >
+                <span>
+                  Hiển thị{" "}
+                  <strong style={{ color: "var(--color-obsidian)" }}>
+                    {filteredLots.length}
+                  </strong>{" "}
+                  / {auctions.length} phiên
+                </span>
+                {hasActiveCriteria && (
+                  <button
+                    type="button"
+                    className="h2h-text-action"
+                    onClick={() => {
+                      setLotFilter("all");
+                      setLotSort("ending_soon");
+                      setSearchText("");
+                    }}
+                  >
+                    Đặt lại bộ lọc
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          {loadingAuctions ? (
+          {loadingAuctions && auctions.length === 0 ? (
             <div className="h2h-grid-3">
               {[1, 2, 3].map((slot) => (
                 <div
@@ -1089,15 +1410,19 @@ export function AuctionSection() {
               <p style={{ margin: "0 0 12px" }}>
                 {auctions.length === 0
                   ? "Hiện chưa có phiên đấu giá nào trong danh mục."
-                  : "Không có lô đấu giá nào khớp bộ lọc trạng thái này."}
+                  : "Không tìm thấy lô đấu giá nào khớp với từ khóa hoặc bộ lọc hiện tại."}
               </p>
-              {auctions.length > 0 && lotFilter !== "all" && (
+              {auctions.length > 0 && hasActiveCriteria && (
                 <button
                   type="button"
                   className="h2h-btn h2h-btn-outline"
-                  onClick={() => setLotFilter("all")}
+                  onClick={() => {
+                    setLotFilter("all");
+                    setLotSort("ending_soon");
+                    setSearchText("");
+                  }}
                 >
-                  Hiển thị tất cả lô
+                  Hiển thị tất cả phiên
                 </button>
               )}
             </div>
@@ -1241,9 +1566,9 @@ export function AuctionDetailModal() {
     event.preventDefault();
     if (!selectedAuctionId || !auctionDetail) return;
 
-    if (!token) {
+    if (!user || !token) {
       setAuthModalOpen(true);
-      notify("info", "Vui lòng đăng nhập để tham gia đặt giá.");
+      notify("info", "Đăng nhập / Đăng ký để gửi lệnh đặt giá trực tiếp.");
       return;
     }
 
@@ -1272,16 +1597,14 @@ export function AuctionDetailModal() {
         idempotency_key: crypto.randomUUID(),
       });
 
-      if (user) {
-        setLastUserBidBySession((prev) => ({
-          ...prev,
-          [selectedAuctionId]: {
-            bidId: res.bid_id,
-            amountMinor: res.amount_minor,
-            userId: user.user_id,
-          },
-        }));
-      }
+      setLastUserBidBySession((prev) => ({
+        ...prev,
+        [selectedAuctionId]: {
+          bidId: res.bid_id,
+          amountMinor: res.amount_minor,
+          userId: user.user_id,
+        },
+      }));
       setBidAmountInput(null);
       notify(
         "success",
@@ -1369,7 +1692,9 @@ export function AuctionDetailModal() {
           >
             <span className="h2h-eyebrow">THE AUCTION HOUSE · KIỂM ĐỊNH C2C</span>
             {statusMeta && (
-              <span className={statusMeta.badgeClass}>{statusMeta.label}</span>
+              <span className={statusMeta.badgeClass}>
+                {statusMeta.detailLabel}
+              </span>
             )}
           </div>
           <h2 className="h2h-modal-title">
@@ -1397,7 +1722,7 @@ export function AuctionDetailModal() {
             marginTop: "var(--space-24)",
             display: "grid",
             gridTemplateColumns:
-              "repeat(auto-fit, minmax(min(100%, 310px), 1fr))",
+              "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
             gap: "var(--space-24)",
             alignItems: "start",
           }}
@@ -1528,7 +1853,7 @@ export function AuctionDetailModal() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "130px 1fr",
+                  gridTemplateColumns: "minmax(96px, 126px) minmax(0, 1fr)",
                   gap: "8px 12px",
                 }}
               >
@@ -1602,7 +1927,7 @@ export function AuctionDetailModal() {
                     color: "var(--status-danger)",
                   }}
                 >
-                  ▲ Đã bị vượt giá (Outbid)
+                  ▲ Bị vượt giá (Outbid)
                 </span>
               ) : userBidState === "open" ? (
                 <span
@@ -1658,7 +1983,7 @@ export function AuctionDetailModal() {
               </div>
             )}
 
-            {/* Current Price Box with BidHighlightPulse (~300ms highlight) */}
+            {/* Current Price Box with BidHighlightPulse (~240-300ms highlight) */}
             <BidHighlightPulse pulseKey={pulseKey}>
               <div
                 style={{
@@ -1690,7 +2015,7 @@ export function AuctionDetailModal() {
                       color: "var(--color-champagne)",
                     }}
                   >
-                    {auctionDetail.current_bid_minor
+                    {auctionDetail.current_bid_minor !== null
                       ? "GIÁ ĐẶT CAO NHẤT HIỆN TẠI"
                       : "GIÁ KHỞI ĐIỂM"}
                   </span>
@@ -1745,8 +2070,8 @@ export function AuctionDetailModal() {
               </div>
             </BidHighlightPulse>
 
-            {/* Bid Form */}
-            {!token ? (
+            {/* Bid Form with Direction 2 Auth Gate */}
+            {!user || !token ? (
               <div
                 style={{
                   padding: "var(--space-16)",
@@ -1758,14 +2083,14 @@ export function AuctionDetailModal() {
                 }}
               >
                 <div style={{ fontSize: 14, color: "var(--color-deep-brown)" }}>
-                  Đăng nhập tài khoản Hype2Hand để gửi lệnh đặt giá trực tiếp.
+                  Đăng nhập / Đăng ký để gửi lệnh đặt giá trực tiếp
                 </div>
                 <button
                   type="button"
                   className="h2h-btn h2h-btn-obsidian h2h-btn-full"
                   onClick={() => setAuthModalOpen(true)}
                 >
-                  Đăng nhập để đặt giá
+                  Đăng nhập / Đăng ký để đặt giá
                 </button>
               </div>
             ) : (

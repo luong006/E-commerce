@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
   AnimatePresence,
   motion,
@@ -35,7 +36,7 @@ const EDITORIAL_SLIDES: readonly EditorialSlide[] = [
     id: "studio-editions",
     code: "01",
     eyebrow: "Phiên bản Studio 2026",
-    title: "Hype2Hand Signature Figure",
+    title: "Hype2Hand Signature Editions",
     caption:
       "Tuyển chọn vật phẩm sưu tầm đương đại với hồ sơ nguồn gốc và seal nguyên bản.",
     imageSrc: SITE_MEDIA.heroEditorial.src,
@@ -58,58 +59,60 @@ const EDITORIAL_SLIDES: readonly EditorialSlide[] = [
     eyebrow: "The Auction House C2C",
     title: "Đấu giá Đồ Sưu tầm Kiểm định",
     caption:
-      "Mỗi lô đấu giá được kiểm duyệt tình trạng, khuyết điểm và cập nhật bước giá trực tiếp.",
+      "Mỗi lô đấu giá được kiểm duyệt 7 bước, công khai khuyết điểm và bước giá trực tiếp.",
     imageSrc: SITE_MEDIA.auctions.heroLot.src,
     imageAlt: SITE_MEDIA.auctions.heroLot.alt,
   },
 ];
 
-interface FeaturedCollectionItem {
+interface FeaturedCollectionTeaser {
   id: string;
   title: string;
   subtitle: string;
   tag: string;
   imageSrc: string;
   imageAlt: string;
-  filterQuery: string;
-  targetSectionId: string;
 }
 
-const FEATURED_COLLECTIONS: readonly FeaturedCollectionItem[] = [
+const FEATURED_COLLECTIONS: readonly FeaturedCollectionTeaser[] = [
   {
     id: "blindbox",
     title: "Blindbox & Art Toys",
-    subtitle: "Hộp mù nguyên seal từ các studio thiết kế giới hạn.",
+    subtitle:
+      "Hộp mù nguyên seal từ các studio thiết kế giới hạn, minh bạch tỷ lệ Secret.",
     tag: "Phiên bản Giới hạn",
     imageSrc: SITE_MEDIA.collections.blindbox.src,
     imageAlt: SITE_MEDIA.collections.blindbox.alt,
-    filterQuery: "",
-    targetSectionId: "blindbox",
   },
   {
     id: "sneakers",
     title: "Sneakers & Streetwear",
-    subtitle: "Những đôi giày và trang phục sưu tầm đã qua kiểm định.",
+    subtitle:
+      "Những thiết kế streetwear và giày sưu tầm tuyển chọn chuẩn nguồn gốc.",
     tag: "Kiểm định Chính hãng",
     imageSrc: SITE_MEDIA.collections.sneakers.src,
     imageAlt: SITE_MEDIA.collections.sneakers.alt,
-    filterQuery: "",
-    targetSectionId: "marketplace",
   },
   {
     id: "accessories",
     title: "Phụ kiện & Di sản",
-    subtitle: "Máy ảnh cổ, console retro và phụ kiện sưu tầm hiếm có.",
+    subtitle:
+      "Vật phẩm trưng bày, máy ảnh cổ và phụ kiện sưu tầm phiên bản hiếm.",
     tag: "Bộ sưu tập Di sản",
     imageSrc: SITE_MEDIA.collections.accessories.src,
     imageAlt: SITE_MEDIA.collections.accessories.alt,
-    filterQuery: "",
-    targetSectionId: "auctions",
   },
 ];
 
+const POLICY_QUICK_LINKS = [
+  { key: "inspection", label: "Kiểm định 7 bước" },
+  { key: "returns", label: "Đổi trả B2C vs C2C" },
+  { key: "disputes", label: "Ký quỹ & Tranh chấp" },
+  { key: "privacy", label: "Bảo mật dữ liệu" },
+] as const;
+
 export function LandingEditorial() {
-  const { blindboxes, auctions, setSearchQuery } = useStore();
+  const { user, setAuthModalOpen, blindboxes, auctions } = useStore();
   const [slideIndex, setSlideIndex] = useState(0);
   const prefersReduced = useReducedMotion();
   const heroVisualRef = useRef<HTMLDivElement | null>(null);
@@ -136,15 +139,6 @@ export function LandingEditorial() {
     });
   }
 
-  function handleCollectionNavigate(item: FeaturedCollectionItem) {
-    setSearchQuery(item.filterQuery);
-    if (typeof document !== "undefined") {
-      document
-        .getElementById(item.targetSectionId)
-        ?.scrollIntoView({ behavior: "smooth" });
-    }
-  }
-
   return (
     <>
       {/* 01. Hero Editorial */}
@@ -161,7 +155,7 @@ export function LandingEditorial() {
         <div
           className="h2h-container"
           style={{
-            paddingBlock: "clamp(48px, 6.5vw, 88px)",
+            paddingBlock: "clamp(48px, 6.5vw, 84px)",
           }}
         >
           <div
@@ -191,23 +185,22 @@ export function LandingEditorial() {
                 className="h2h-serif"
                 style={{
                   margin: 0,
-                  fontSize: "clamp(44px, 5.6vw, 72px)",
+                  fontSize: "clamp(40px, 5.2vw, 66px)",
                   fontWeight: 600,
-                  lineHeight: 1.03,
+                  lineHeight: 1.05,
                   letterSpacing: "-0.025em",
                   color: "var(--color-obsidian)",
                 }}
               >
-                <HeroLineReveal index={0}>Sưu tầm.</HeroLineReveal>
-                <HeroLineReveal index={1}>Mở hộp.</HeroLineReveal>
-                <HeroLineReveal index={2}>
+                <HeroLineReveal index={0}>Mở hộp Chuẩn Seal.</HeroLineReveal>
+                <HeroLineReveal index={1}>
                   <span
                     style={{
                       fontStyle: "italic",
                       color: "var(--color-deep-brown)",
                     }}
                   >
-                    Chuyển tay.
+                    Đấu giá Đích thực.
                   </span>
                 </HeroLineReveal>
               </h1>
@@ -220,21 +213,22 @@ export function LandingEditorial() {
                 transition={
                   prefersReduced
                     ? REDUCED_TRANSITION
-                    : { ...MOTION_TRANSITION.editorialReveal, delay: 0.25 }
+                    : { ...MOTION_TRANSITION.editorialReveal, delay: 0.2 }
                 }
                 style={{
                   margin: 0,
-                  maxWidth: "500px",
+                  maxWidth: "510px",
                   fontSize: "16px",
                   lineHeight: 1.7,
                   color: "var(--color-deep-brown)",
                 }}
               >
-                Điểm đến tuyển chọn cho văn hóa sưu tầm Sneakers, Streetwear,
-                Blindbox B2C nguyên seal và Đấu giá C2C minh bạch tại Việt Nam.
+                Triết lý sưu tầm của Hype2Hand đặt tính nguyên bản lên hàng đầu:
+                tách biệt rõ ràng giữa Sàn Blindbox B2C nguyên seal minh bạch tỷ
+                lệ và Sàn Đấu giá C2C kiểm định 7 bước tại Việt Nam.
               </motion.p>
 
-              {/* 2 Primary CTAs */}
+              {/* Primary CTAs */}
               <div
                 style={{
                   display: "flex",
@@ -245,16 +239,28 @@ export function LandingEditorial() {
                 }}
               >
                 <LuxuryButtonMotion>
-                  <a href="#marketplace" className="h2h-btn h2h-btn-obsidian">
-                    Khám phá Bộ sưu tập
-                  </a>
+                  <Link href="/blindbox" className="h2h-btn h2h-btn-obsidian">
+                    Vào Sàn Blindbox
+                  </Link>
                 </LuxuryButtonMotion>
 
                 <LuxuryButtonMotion>
-                  <a href="#auctions" className="h2h-btn h2h-btn-outline">
-                    Sàn Đấu giá →
-                  </a>
+                  <Link href="/auctions" className="h2h-btn h2h-btn-outline">
+                    Vào Sàn Đấu Giá →
+                  </Link>
                 </LuxuryButtonMotion>
+
+                {!user && (
+                  <LuxuryButtonMotion>
+                    <button
+                      type="button"
+                      className="h2h-btn h2h-btn-champagne"
+                      onClick={() => setAuthModalOpen(true)}
+                    >
+                      Đăng nhập / Tham gia
+                    </button>
+                  </LuxuryButtonMotion>
+                )}
               </div>
 
               {/* Slide Counter & Controls (01 / 03) */}
@@ -357,7 +363,7 @@ export function LandingEditorial() {
               </div>
             </div>
 
-            {/* Right Studio Visual with Subtle Scale-In & Restrained Parallax */}
+            {/* Right Studio Visual */}
             <div ref={heroVisualRef} style={{ position: "relative" }}>
               <motion.div
                 initial={
@@ -478,8 +484,212 @@ export function LandingEditorial() {
         </div>
       </section>
 
-      {/* Featured Collections — 3-Column Grid */}
-      <section className="h2h-section h2h-section-ivory" aria-label="Bộ sưu tập nổi bật">
+      {/* 02. Two Business Pillars: B2C E-tailer vs C2C Market Creator */}
+      <section
+        className="h2h-section h2h-section-ivory"
+        aria-label="Hai trụ cột kinh doanh Hype2Hand"
+      >
+        <div className="h2h-container">
+          <EditorialReveal>
+            <div className="h2h-section-header">
+              <div>
+                <span className="h2h-eyebrow">DUAL COMMERCE ARCHITECTURE</span>
+                <h2 className="h2h-section-title">Hai Trụ Cột Kinh Doanh</h2>
+                <p className="h2h-section-subtitle">
+                  Tách biệt rạch ròi giữa bán lẻ Blindbox trực tiếp từ kho studio
+                  B2C và sàn đấu giá C2C có kiểm định giữa các nhà sưu tầm.
+                </p>
+              </div>
+            </div>
+          </EditorialReveal>
+
+          <div className="h2h-grid-2">
+            {/* Pillar 1: B2C E-tailer */}
+            <EditorialReveal delay={0.04}>
+              <CollectibleCardMotion>
+                <article
+                  className="h2h-card"
+                  style={{
+                    height: "100%",
+                    background:
+                      "linear-gradient(160deg, var(--color-ivory) 0%, var(--color-warm-cream) 100%)",
+                  }}
+                >
+                  <div
+                    className="h2h-card-body"
+                    style={{ padding: "32px", gap: "14px" }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                      }}
+                    >
+                      <span className="h2h-eyebrow">B2C E-TAILER</span>
+                      <span className="h2h-badge h2h-badge-new">
+                        Kho Studio Hype2Hand
+                      </span>
+                    </div>
+
+                    <h3
+                      className="h2h-serif"
+                      style={{
+                        margin: 0,
+                        fontSize: "28px",
+                        fontWeight: 600,
+                        color: "var(--color-obsidian)",
+                      }}
+                    >
+                      Khu Blindbox Nguyên Seal
+                    </h3>
+
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "14px",
+                        lineHeight: 1.7,
+                        color: "var(--color-deep-brown)",
+                      }}
+                    >
+                      Hype2Hand trực tiếp nhập khẩu, đóng gói nguyên seal nhà sản
+                      xuất và vận hành kho chuẩn. Người mua xem minh bạch bảng tỷ
+                      lệ ngẫu nhiên trước khi đặt hàng và mở hộp ngay sau thanh
+                      toán.
+                    </p>
+
+                    <ul
+                      style={{
+                        margin: "4px 0 8px",
+                        paddingLeft: "18px",
+                        display: "grid",
+                        gap: "6px",
+                        fontSize: "13px",
+                        color: "var(--color-taupe)",
+                      }}
+                    >
+                      <li>100% nguyên seal B2C — nói không với cân hộp hay tráo box</li>
+                      <li>Công khai tỷ lệ rơi nhân vật thường & Secret</li>
+                      <li>Giữ chỗ tồn kho 30 phút và 5 phương thức thanh toán VN</li>
+                    </ul>
+
+                    <div style={{ marginTop: "auto", paddingTop: "8px" }}>
+                      <Link
+                        href="/blindbox"
+                        className="h2h-btn h2h-btn-obsidian h2h-btn-full"
+                      >
+                        Vào Sàn Blindbox →
+                      </Link>
+                    </div>
+                  </div>
+                </article>
+              </CollectibleCardMotion>
+            </EditorialReveal>
+
+            {/* Pillar 2: C2C Market Creator */}
+            <EditorialReveal delay={0.1}>
+              <CollectibleCardMotion>
+                <article
+                  className="h2h-card"
+                  style={{
+                    height: "100%",
+                    background:
+                      "linear-gradient(160deg, #1b1714 0%, var(--color-deep-brown) 100%)",
+                    borderColor: "rgba(182, 152, 115, 0.4)",
+                    color: "var(--color-ivory)",
+                  }}
+                >
+                  <div
+                    className="h2h-card-body"
+                    style={{ padding: "32px", gap: "14px" }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                      }}
+                    >
+                      <span
+                        className="h2h-eyebrow"
+                        style={{ color: "var(--color-champagne)" }}
+                      >
+                        C2C MARKET CREATOR
+                      </span>
+                      <span
+                        className="h2h-badge h2h-badge-limited"
+                        style={{
+                          color: "var(--color-champagne)",
+                          borderColor: "rgba(182, 152, 115, 0.5)",
+                        }}
+                      >
+                        Kiểm định 7 bước
+                      </span>
+                    </div>
+
+                    <h3
+                      className="h2h-serif"
+                      style={{
+                        margin: 0,
+                        fontSize: "28px",
+                        fontWeight: 600,
+                        color: "var(--color-ivory)",
+                      }}
+                    >
+                      Khu Đấu Giá Đồ Sưu Tầm
+                    </h3>
+
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "14px",
+                        lineHeight: 1.7,
+                        color: "var(--color-sand)",
+                      }}
+                    >
+                      Sàn giao dịch C2C cho cộng đồng nhà sưu tầm. Mọi phiên đấu
+                      giá đều qua Moderator tiền kiểm tình trạng, công khai
+                      khuyết điểm và bảo vệ bằng cơ chế ký quỹ minh bạch.
+                    </p>
+
+                    <ul
+                      style={{
+                        margin: "4px 0 8px",
+                        paddingLeft: "18px",
+                        display: "grid",
+                        gap: "6px",
+                        fontSize: "13px",
+                        color: "var(--color-sand)",
+                      }}
+                    >
+                      <li>Kiểm định 7 bước & chuẩn hóa mã tình trạng vật phẩm</li>
+                      <li>Đặt giá theo bước tăng tối thiểu, cập nhật trực tiếp</li>
+                      <li>Ký quỹ giao dịch C2C trước khi giải ngân cho người bán</li>
+                    </ul>
+
+                    <div style={{ marginTop: "auto", paddingTop: "8px" }}>
+                      <Link
+                        href="/auctions"
+                        className="h2h-btn h2h-btn-champagne h2h-btn-full"
+                      >
+                        Vào Sàn Đấu Giá →
+                      </Link>
+                    </div>
+                  </div>
+                </article>
+              </CollectibleCardMotion>
+            </EditorialReveal>
+          </div>
+        </div>
+      </section>
+
+      {/* 03. Featured Collections (3 Teaser Cards) */}
+      <section
+        className="h2h-section h2h-section-cream"
+        aria-label="Bộ sưu tập nổi bật"
+      >
         <div className="h2h-container">
           <EditorialReveal>
             <div className="h2h-section-header">
@@ -491,13 +701,9 @@ export function LandingEditorial() {
                   Hype2Hand.
                 </p>
               </div>
-              <a
-                href="#marketplace"
-                className="h2h-btn h2h-btn-outline"
-                onClick={() => setSearchQuery("")}
-              >
-                Xem tất cả →
-              </a>
+              <Link href="/blindbox" className="h2h-btn h2h-btn-outline">
+                Vào Sàn Blindbox →
+              </Link>
             </div>
           </EditorialReveal>
 
@@ -505,10 +711,7 @@ export function LandingEditorial() {
             {FEATURED_COLLECTIONS.map((item, idx) => (
               <EditorialReveal key={item.id} delay={idx * 0.08}>
                 <CollectibleCardMotion>
-                  <article
-                    className="h2h-card"
-                    style={{ height: "100%" }}
-                  >
+                  <article className="h2h-card" style={{ height: "100%" }}>
                     <div
                       style={{
                         position: "relative",
@@ -553,13 +756,12 @@ export function LandingEditorial() {
                       >
                         {item.subtitle}
                       </p>
-                      <button
-                        type="button"
+                      <Link
+                        href="/blindbox"
                         className="h2h-btn h2h-btn-ghost h2h-btn-full"
-                        onClick={() => handleCollectionNavigate(item)}
                       >
                         Khám phá danh mục →
-                      </button>
+                      </Link>
                     </div>
                   </article>
                 </CollectibleCardMotion>
@@ -569,7 +771,7 @@ export function LandingEditorial() {
         </div>
       </section>
 
-      {/* The Auction House Contrast Strip */}
+      {/* 04. Dark Band — The Auction House Teaser */}
       <section
         className="h2h-section h2h-section-dark"
         aria-label="Sàn Đấu giá The Auction House"
@@ -616,8 +818,8 @@ export function LandingEditorial() {
                   }}
                 >
                   Sở hữu những phiên bản sưu tầm độc bản từ cộng đồng C2C. Mọi
-                  lô hàng đều qua khâu kiểm duyệt tình trạng, công khai khuyết
-                  điểm và đặt giá minh bạch theo từng bước tăng.
+                  lô hàng đều qua khâu kiểm duyệt 7 bước, công khai khuyết điểm
+                  và đặt giá minh bạch theo từng bước tăng.
                 </p>
                 <div
                   style={{
@@ -629,9 +831,9 @@ export function LandingEditorial() {
                   }}
                 >
                   <LuxuryButtonMotion>
-                    <a href="#auctions" className="h2h-btn h2h-btn-champagne">
-                      Vào Sàn Đấu giá →
-                    </a>
+                    <Link href="/auctions" className="h2h-btn h2h-btn-champagne">
+                      Vào Sàn Đấu Giá →
+                    </Link>
                   </LuxuryButtonMotion>
                   <span
                     style={{
@@ -641,8 +843,8 @@ export function LandingEditorial() {
                     }}
                   >
                     {liveAuctionCount > 0
-                      ? `${liveAuctionCount} phiên đang diễn ra trực tiếp`
-                      : `${auctions.length} lô sưu tầm trong danh mục`}
+                      ? `${liveAuctionCount} phiên đang diễn ra trực tiếp (${auctions.length} tổng phiên)`
+                      : `${auctions.length} phiên sưu tầm trong danh mục`}
                   </span>
                 </div>
               </div>
@@ -671,6 +873,186 @@ export function LandingEditorial() {
               </CollectibleCardMotion>
             </div>
           </EditorialReveal>
+        </div>
+      </section>
+
+      {/* 05. Compact Trust & Journal Strip */}
+      <section
+        className="h2h-section h2h-section-ivory"
+        aria-label="Kiểm định, Chính sách và Hype2Hand Journal"
+      >
+        <div className="h2h-container">
+          <div className="h2h-grid-2">
+            {/* Trust & Policies Teaser */}
+            <EditorialReveal delay={0.04}>
+              <div
+                className="h2h-card"
+                style={{
+                  height: "100%",
+                  background: "var(--color-warm-cream)",
+                }}
+              >
+                <div
+                  className="h2h-card-body"
+                  style={{ padding: "28px", gap: "14px" }}
+                >
+                  <span className="h2h-eyebrow">TRUST & POLICIES</span>
+                  <h2
+                    className="h2h-serif"
+                    style={{
+                      margin: 0,
+                      fontSize: "26px",
+                      fontWeight: 600,
+                      color: "var(--color-obsidian)",
+                    }}
+                  >
+                    Kiểm định 7 bước & Chính sách Bảo chứng
+                  </h2>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "14px",
+                      lineHeight: 1.7,
+                      color: "var(--color-deep-brown)",
+                    }}
+                  >
+                    Minh bạch chuẩn mực vận hành cho cả 2 mô hình: quy trình
+                    legit check 7 bước, đổi trả B2C vs C2C, ký quỹ tranh chấp và
+                    bảo mật dữ liệu người sưu tầm.
+                  </p>
+
+                  <div className="h2h-pill-row" style={{ marginTop: "4px" }}>
+                    {POLICY_QUICK_LINKS.map((item) => (
+                      <Link
+                        key={item.key}
+                        href={`/policies?tab=${item.key}`}
+                        className="h2h-pill"
+                      >
+                        {item.label}
+                      </Link>
+                    ))}
+                  </div>
+
+                  <div style={{ marginTop: "auto", paddingTop: "8px" }}>
+                    <Link
+                      href="/policies"
+                      className="h2h-btn h2h-btn-obsidian h2h-btn-full"
+                    >
+                      Xem Kiểm định & Chính sách →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </EditorialReveal>
+
+            {/* Journal Teaser */}
+            <EditorialReveal delay={0.1}>
+              <div className="h2h-card" style={{ height: "100%" }}>
+                <div
+                  className="h2h-card-body"
+                  style={{ padding: "28px", gap: "14px" }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "12px",
+                    }}
+                  >
+                    <span className="h2h-eyebrow">HYPE2HAND JOURNAL</span>
+                    <span className="h2h-badge h2h-badge-new">
+                      05 Chuyên đề
+                    </span>
+                  </div>
+
+                  <h2
+                    className="h2h-serif"
+                    style={{
+                      margin: 0,
+                      fontSize: "26px",
+                      fontWeight: 600,
+                      color: "var(--color-obsidian)",
+                    }}
+                  >
+                    Tạp chí Văn hóa Sưu tầm Đương đại
+                  </h2>
+
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "14px",
+                      lineHeight: 1.7,
+                      color: "var(--color-deep-brown)",
+                    }}
+                  >
+                    Đọc trọn bộ 5 bài chuyên đề về Legit Check Sneaker, Streetwear
+                    Archive, tâm lý học Blindbox B2C, kinh tế học đấu giá C2C và
+                    thanh toán số tại Việt Nam.
+                  </p>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "14px",
+                      padding: "12px",
+                      borderRadius: "10px",
+                      background: "var(--color-warm-cream)",
+                      border: "1px solid var(--color-sand)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        position: "relative",
+                        width: 68,
+                        height: 52,
+                        borderRadius: "8px",
+                        overflow: "hidden",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Image
+                        src={SITE_MEDIA.journals[0].src}
+                        alt={SITE_MEDIA.journals[0].alt}
+                        fill
+                        sizes="68px"
+                        quality={75}
+                        style={{ objectFit: "cover" }}
+                      />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <span
+                        className="h2h-eyebrow"
+                        style={{ fontSize: "10px" }}
+                      >
+                        MỚI NHẤT · NO. 01 – NO. 05
+                      </span>
+                      <p
+                        style={{
+                          margin: "2px 0 0",
+                          fontSize: "13px",
+                          fontWeight: 600,
+                          color: "var(--color-obsidian)",
+                        }}
+                      >
+                        Từ Tem Hộp UV đến Ký Quỹ Đấu Giá C2C Minh Bạch
+                      </p>
+                    </div>
+                  </div>
+
+                  <div style={{ marginTop: "auto", paddingTop: "8px" }}>
+                    <Link
+                      href="/journal"
+                      className="h2h-btn h2h-btn-outline h2h-btn-full"
+                    >
+                      Đọc 5 bài chuyên đề Journal →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </EditorialReveal>
+          </div>
         </div>
       </section>
     </>

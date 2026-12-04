@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { AnimatedModal, LuxuryButtonMotion } from "@/components/motion-primitives";
 import { useStore } from "@/components/store-context";
 import {
@@ -88,20 +89,18 @@ function formatStatusLabel(status: string): string {
   return map[status] || status;
 }
 
-export function AuthModal() {
-  const { authModalOpen, setAuthModalOpen, authLoading, login, register } =
-    useStore();
+function AuthFormPanel({
+  onSuccess,
+}: {
+  onSuccess?: () => void;
+}) {
+  const { authLoading, login, register } = useStore();
 
   const [mode, setMode] = useState<AuthMode>("login");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
-
-  function handleClose() {
-    setLocalError(null);
-    setAuthModalOpen(false);
-  }
 
   function handleSwitchMode(nextMode: AuthMode) {
     setMode(nextMode);
@@ -131,7 +130,7 @@ export function AuthModal() {
       const ok = await register(trimmedEmail, password, trimmedName);
       if (ok) {
         setPassword("");
-        setAuthModalOpen(false);
+        onSuccess?.();
       }
       return;
     }
@@ -139,24 +138,152 @@ export function AuthModal() {
     const ok = await login(trimmedEmail, password);
     if (ok) {
       setPassword("");
-      setAuthModalOpen(false);
+      onSuccess?.();
     }
+  }
+
+  return (
+    <div>
+      <div className="h2h-pill-row" role="tablist" aria-label="Chế độ tài khoản">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "login"}
+          className={`h2h-pill ${mode === "login" ? "h2h-pill-active" : ""}`}
+          onClick={() => handleSwitchMode("login")}
+        >
+          Đăng nhập
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "register"}
+          className={`h2h-pill ${mode === "register" ? "h2h-pill-active" : ""}`}
+          onClick={() => handleSwitchMode("register")}
+        >
+          Đăng ký
+        </button>
+      </div>
+
+      <form
+        className="h2h-form-stack"
+        style={{ marginTop: "var(--space-16)" }}
+        onSubmit={(event) => void handleSubmit(event)}
+      >
+        {mode === "register" && (
+          <label className="h2h-field">
+            <span className="h2h-field-label">Tên hiển thị</span>
+            <input
+              className="h2h-input"
+              name="display_name"
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Ví dụ: Minh Collector"
+              required
+              minLength={2}
+              autoComplete="name"
+            />
+          </label>
+        )}
+
+        <label className="h2h-field">
+          <span className="h2h-field-label">Email</span>
+          <input
+            className="h2h-input"
+            name="email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="collector@hype2hand.vn"
+            required
+            autoComplete="email"
+          />
+        </label>
+
+        <label className="h2h-field">
+          <span className="h2h-field-label">Mật khẩu</span>
+          <input
+            className="h2h-input"
+            name="password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Tối thiểu 8 ký tự"
+            required
+            minLength={8}
+            autoComplete={
+              mode === "login" ? "current-password" : "new-password"
+            }
+          />
+        </label>
+
+        {localError && (
+          <div
+            role="alert"
+            style={{
+              padding: "10px 12px",
+              borderRadius: "var(--radius-sm)",
+              background: "rgba(158, 62, 44, 0.1)",
+              border: "1px solid rgba(158, 62, 44, 0.35)",
+              color: "var(--status-danger)",
+              fontSize: 13,
+            }}
+          >
+            {localError}
+          </div>
+        )}
+
+        <LuxuryButtonMotion disabled={authLoading}>
+          <button
+            type="submit"
+            className="h2h-btn h2h-btn-obsidian h2h-btn-full"
+            disabled={authLoading}
+          >
+            {authLoading
+              ? "Đang xác thực..."
+              : mode === "login"
+                ? "Đăng nhập ngay"
+                : "Tạo tài khoản thành viên"}
+          </button>
+        </LuxuryButtonMotion>
+
+        <button
+          type="button"
+          className="h2h-btn h2h-btn-ghost h2h-btn-full"
+          onClick={() =>
+            handleSwitchMode(mode === "login" ? "register" : "login")
+          }
+        >
+          {mode === "login"
+            ? "Chưa có tài khoản? Chuyển sang Đăng ký"
+            : "Đã có tài khoản? Quay lại Đăng nhập"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export function AuthModal() {
+  const { authModalOpen, setAuthModalOpen } = useStore();
+
+  function handleClose() {
+    setAuthModalOpen(false);
   }
 
   return (
     <AnimatedModal
       open={authModalOpen}
       onClose={handleClose}
-      className="h2h-modal-card h2h-modal-card-wide"
+      zIndex={60}
+      className="h2h-modal-card h2h-modal-card-wide h2h-modal-card-top"
       ariaLabel="Tài khoản Hype2Hand"
     >
       <div className="h2h-modal-header">
         <div>
           <span className="h2h-eyebrow">HYPE2HAND CONCIERGE ACCESS</span>
           <h2 className="h2h-modal-title">
-            {mode === "login"
-              ? "Đăng nhập Phòng Sưu Tầm"
-              : "Đăng ký Thành Viên Hype2Hand"}
+            Đăng nhập &amp; Thành viên Hype2Hand
           </h2>
           <p className="h2h-modal-subtitle">
             Truy cập đơn hàng Blindbox, tham gia đấu giá C2C ký quỹ và quản lý
@@ -233,7 +360,7 @@ export function AuthModal() {
               }}
             >
               <strong style={{ color: "var(--color-champagne)" }}>Buyer</strong>
-              <div>Theo dõi đơn hàng & mở hộp Blindbox tương tác</div>
+              <div>Theo dõi đơn hàng &amp; mở hộp Blindbox tương tác</div>
             </div>
             <div
               style={{
@@ -246,7 +373,7 @@ export function AuthModal() {
               <strong style={{ color: "var(--color-champagne)" }}>
                 C2C Seller
               </strong>
-              <div>Đăng ký hồ sơ bán hàng & gửi vật phẩm kiểm định</div>
+              <div>Đăng ký hồ sơ bán hàng &amp; gửi vật phẩm kiểm định</div>
             </div>
             <div
               style={{
@@ -257,143 +384,82 @@ export function AuthModal() {
               }}
             >
               <strong style={{ color: "var(--color-champagne)" }}>
-                Moderator & Operator
+                Moderator &amp; Operator
               </strong>
-              <div>Kiểm duyệt listing, điều phối tồn kho & tạo vận đơn</div>
+              <div>Kiểm duyệt listing, điều phối tồn kho &amp; tạo vận đơn</div>
             </div>
           </div>
         </div>
 
-        <div>
-          <div className="h2h-pill-row" role="tablist" aria-label="Chế độ tài khoản">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "login"}
-              className={`h2h-pill ${mode === "login" ? "h2h-pill-active" : ""}`}
-              onClick={() => handleSwitchMode("login")}
-            >
-              Đăng nhập
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "register"}
-              className={`h2h-pill ${mode === "register" ? "h2h-pill-active" : ""}`}
-              onClick={() => handleSwitchMode("register")}
-            >
-              Đăng ký
-            </button>
-          </div>
-
-          <form
-            className="h2h-form-stack"
-            style={{ marginTop: "var(--space-16)" }}
-            onSubmit={(event) => void handleSubmit(event)}
-          >
-            {mode === "register" && (
-              <label className="h2h-field">
-                <span className="h2h-field-label">Tên hiển thị</span>
-                <input
-                  className="h2h-input"
-                  name="display_name"
-                  type="text"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Ví dụ: Minh Collector"
-                  required
-                  minLength={2}
-                  autoComplete="name"
-                />
-              </label>
-            )}
-
-            <label className="h2h-field">
-              <span className="h2h-field-label">Email</span>
-              <input
-                className="h2h-input"
-                name="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="collector@hype2hand.vn"
-                required
-                autoComplete="email"
-              />
-            </label>
-
-            <label className="h2h-field">
-              <span className="h2h-field-label">Mật khẩu</span>
-              <input
-                className="h2h-input"
-                name="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Tối thiểu 8 ký tự"
-                required
-                minLength={8}
-                autoComplete={
-                  mode === "login" ? "current-password" : "new-password"
-                }
-              />
-            </label>
-
-            {localError && (
-              <div
-                role="alert"
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: "var(--radius-sm)",
-                  background: "rgba(158, 62, 44, 0.1)",
-                  border: "1px solid rgba(158, 62, 44, 0.35)",
-                  color: "var(--status-danger)",
-                  fontSize: 13,
-                }}
-              >
-                {localError}
-              </div>
-            )}
-
-            <LuxuryButtonMotion disabled={authLoading}>
-              <button
-                type="submit"
-                className="h2h-btn h2h-btn-obsidian h2h-btn-full"
-                disabled={authLoading}
-              >
-                {authLoading
-                  ? "Đang xác thực..."
-                  : mode === "login"
-                    ? "Đăng nhập ngay"
-                    : "Tạo tài khoản thành viên"}
-              </button>
-            </LuxuryButtonMotion>
-
-            <button
-              type="button"
-              className="h2h-btn h2h-btn-ghost h2h-btn-full"
-              onClick={() =>
-                handleSwitchMode(mode === "login" ? "register" : "login")
-              }
-            >
-              {mode === "login"
-                ? "Chưa có tài khoản? Chuyển sang Đăng ký"
-                : "Đã có tài khoản? Quay lại Đăng nhập"}
-            </button>
-          </form>
-        </div>
+        <AuthFormPanel onSuccess={handleClose} />
       </div>
     </AnimatedModal>
   );
 }
 
-export function RoleDashboardModal() {
+function RbacLockNotice({
+  requiredRolesLabel,
+  currentRoles,
+}: {
+  requiredRolesLabel: string;
+  currentRoles: string[];
+}) {
+  return (
+    <div
+      role="status"
+      style={{
+        padding: "var(--space-24)",
+        borderRadius: "var(--radius-md)",
+        background: "var(--color-warm-cream)",
+        border: "1px solid rgba(158, 62, 44, 0.35)",
+        display: "grid",
+        gap: 10,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 10,
+        }}
+      >
+        <span className="h2h-badge h2h-badge-sold">🔒 Khóa quyền RBAC</span>
+        <span style={{ fontSize: 12, color: "var(--color-taupe)" }}>
+          Quyền hiện tại: <strong>{currentRoles.join(", ") || "BUYER"}</strong>
+        </span>
+      </div>
+      <p
+        style={{
+          margin: 0,
+          fontSize: 14,
+          lineHeight: 1.65,
+          color: "var(--color-deep-brown)",
+        }}
+      >
+        Tài khoản hiện tại không có role quản trị này, được Backend bảo vệ 403.
+        Cần quyền <strong>{requiredRolesLabel}</strong> để truy cập và thực hiện
+        thao tác trong phân hệ này.
+      </p>
+    </div>
+  );
+}
+
+interface DashboardWorkspaceProps {
+  active: boolean;
+  variant: "page" | "modal";
+  onRequestClose?: () => void;
+}
+
+function DashboardWorkspace({
+  active,
+  variant,
+  onRequestClose,
+}: DashboardWorkspaceProps) {
   const {
     user,
     token,
     categories,
-    dashboardOpen,
-    setDashboardOpen,
     logout,
     buyerOrders,
     refreshBuyerOrders,
@@ -488,7 +554,7 @@ export function RoleDashboardModal() {
   );
 
   useEffect(() => {
-    if (!dashboardOpen || !token) return;
+    if (!active || !token) return;
     let cancelled = false;
     const syncInitial = async () => {
       await refreshBuyerOrders();
@@ -512,7 +578,7 @@ export function RoleDashboardModal() {
     return () => {
       cancelled = true;
     };
-  }, [dashboardOpen, token, isModerator, isOperator, refreshBuyerOrders]);
+  }, [active, token, isModerator, isOperator, refreshBuyerOrders]);
 
   function handleSelectTab(tab: DashboardTab) {
     setActiveTab(tab);
@@ -745,231 +811,293 @@ export function RoleDashboardModal() {
       },
     ];
 
+  if (!user) return null;
+
+  const HeaderTitleTag = variant === "page" ? "h1" : "h2";
+
   return (
-    <AnimatedModal
-      open={dashboardOpen && Boolean(user)}
-      onClose={() => setDashboardOpen(false)}
-      className="h2h-modal-card h2h-modal-card-wide"
-      ariaLabel="Hype2Hand Role Dashboard"
-    >
-      {user && (
+    <div>
+      <div
+        className="h2h-modal-header"
+        style={
+          variant === "page"
+            ? {
+                padding: "var(--space-24)",
+                borderRadius: "var(--radius-lg)",
+                background: "var(--color-warm-cream)",
+                border: "1px solid var(--color-sand)",
+                marginBottom: "var(--space-16)",
+                flexWrap: "wrap",
+              }
+            : undefined
+        }
+      >
         <div>
-          <div className="h2h-modal-header">
-            <div>
-              <span className="h2h-eyebrow">HYPE2HAND ROLE WORKSPACE</span>
-              <h2 className="h2h-modal-title">{user.display_name}</h2>
-              <div
-                className="h2h-pill-row"
-                style={{ marginTop: 8, alignItems: "center" }}
-              >
-                <span
-                  style={{
-                    fontSize: 13,
-                    color: "var(--color-taupe)",
-                    marginRight: 4,
-                  }}
-                >
-                  {user.email}
-                </span>
-                {(roles.length > 0 ? roles : ["BUYER"]).map((role) => (
-                  <span key={role} className="h2h-badge h2h-badge-limited">
-                    {role}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <button
-                type="button"
-                className="h2h-btn h2h-btn-outline"
-                style={{ minHeight: 36, padding: "6px 14px" }}
-                onClick={() => void fetchTabResources(activeTab)}
-                disabled={loadingData}
-              >
-                {loadingData ? "Đang tải..." : "Làm mới"}
-              </button>
-              <button
-                type="button"
-                className="h2h-close-btn"
-                onClick={() => setDashboardOpen(false)}
-                aria-label="Đóng Dashboard"
-              >
-                ×
-              </button>
-            </div>
-          </div>
-
-          <div
-            className="h2h-tab-row"
-            role="tablist"
-            aria-label="Phân hệ Dashboard"
-            style={{
-              paddingBottom: "var(--space-16)",
-              borderBottom: "1px solid var(--color-sand)",
-            }}
+          <span className="h2h-eyebrow">HỒ SƠ &amp; PHÂN QUYỀN TÀI KHOẢN</span>
+          <HeaderTitleTag
+            className={
+              variant === "page" ? "h2h-section-title" : "h2h-modal-title"
+            }
+            style={
+              variant === "page"
+                ? { fontSize: "clamp(26px, 3vw, 36px)", marginTop: 6 }
+                : undefined
+            }
           >
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                className={`h2h-pill ${activeTab === tab.id ? "h2h-pill-active" : ""}`}
-                onClick={() => handleSelectTab(tab.id)}
-              >
-                {tab.label}
-                {tab.restricted ? " · Khóa" : ""}
-              </button>
+            {user.display_name}
+          </HeaderTitleTag>
+          <div
+            className="h2h-pill-row"
+            style={{ marginTop: 10, alignItems: "center" }}
+          >
+            <span
+              style={{
+                fontSize: 13,
+                color: "var(--color-taupe)",
+                marginRight: 4,
+              }}
+            >
+              {user.email}
+            </span>
+            {(roles.length > 0 ? roles : ["BUYER"]).map((role) => (
+              <span key={role} className="h2h-badge h2h-badge-limited">
+                {role}
+              </span>
             ))}
-
+          </div>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap",
+          }}
+        >
+          <button
+            type="button"
+            className="h2h-btn h2h-btn-outline"
+            style={{ minHeight: 38, padding: "6px 14px" }}
+            onClick={() => void fetchTabResources(activeTab)}
+            disabled={loadingData}
+          >
+            {loadingData ? "Đang tải..." : "Làm mới"}
+          </button>
+          {variant === "page" && (
             <button
               type="button"
-              className="h2h-pill"
-              onClick={() => void logout()}
+              className="h2h-btn h2h-btn-ghost"
               style={{
-                marginLeft: "auto",
-                borderColor: "rgba(158, 62, 44, 0.45)",
+                minHeight: 38,
+                padding: "6px 14px",
                 color: "var(--status-danger)",
               }}
+              onClick={() => void logout()}
             >
               Đăng xuất
             </button>
+          )}
+          {onRequestClose && (
+            <button
+              type="button"
+              className="h2h-close-btn"
+              onClick={onRequestClose}
+              aria-label="Đóng Dashboard"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div
+        className="h2h-tab-row"
+        role="tablist"
+        aria-label="Phân hệ Dashboard"
+        style={{
+          paddingBottom: "var(--space-16)",
+          borderBottom: "1px solid var(--color-sand)",
+        }}
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            className={`h2h-pill ${activeTab === tab.id ? "h2h-pill-active" : ""}`}
+            onClick={() => handleSelectTab(tab.id)}
+          >
+            {tab.label}
+            {tab.restricted ? " · Khóa RBAC" : ""}
+          </button>
+        ))}
+
+        {variant === "modal" && (
+          <button
+            type="button"
+            className="h2h-pill"
+            onClick={() => void logout()}
+            style={{
+              marginLeft: "auto",
+              borderColor: "rgba(158, 62, 44, 0.45)",
+              color: "var(--status-danger)",
+            }}
+          >
+            Đăng xuất
+          </button>
+        )}
+      </div>
+
+      {/* TAB 1: BUYER */}
+      {activeTab === "buyer" && (
+        <div style={{ display: "grid", gap: "var(--space-16)" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 12,
+            }}
+          >
+            <div>
+              <h3
+                style={{
+                  margin: 0,
+                  fontFamily: "var(--font-serif)",
+                  fontSize: 20,
+                }}
+              >
+                Đơn mua &amp; Mở hộp Blindbox
+              </h3>
+              <p
+                style={{
+                  margin: "4px 0 0",
+                  fontSize: 13,
+                  color: "var(--color-taupe)",
+                }}
+              >
+                Các đơn Blindbox đã thanh toán (<code>paid</code>) có thể mở hộp
+                trực tiếp để xem trải nghiệm unbox.
+              </p>
+            </div>
+            <span className="h2h-badge h2h-badge-new">
+              {buyerOrders.length} đơn hàng
+            </span>
           </div>
 
-          {/* TAB 1: BUYER */}
-          {activeTab === "buyer" && (
-            <div style={{ display: "grid", gap: "var(--space-16)" }}>
+          {buyerOrders.length === 0 ? (
+            <div className="h2h-empty-state">
+              <p style={{ margin: "0 0 14px" }}>
+                Bạn chưa có đơn hàng nào. Khám phá bộ sưu tập Blindbox hoặc
+                phiên đấu giá C2C để bắt đầu.
+              </p>
               <div
                 style={{
                   display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
+                  justifyContent: "center",
                   flexWrap: "wrap",
-                  gap: 12,
+                  gap: 10,
                 }}
               >
-                <div>
-                  <h3
-                    style={{
-                      margin: 0,
-                      fontFamily: "var(--font-serif)",
-                      fontSize: 20,
-                    }}
-                  >
-                    Đơn mua & Mở hộp Blindbox
-                  </h3>
-                  <p
-                    style={{
-                      margin: "4px 0 0",
-                      fontSize: 13,
-                      color: "var(--color-taupe)",
-                    }}
-                  >
-                    Các đơn Blindbox đã thanh toán (<code>paid</code>) có thể
-                    mở hộp trực tiếp để xem trải nghiệm unbox.
-                  </p>
-                </div>
-                <span className="h2h-badge h2h-badge-new">
-                  {buyerOrders.length} đơn hàng
-                </span>
+                <Link href="/blindbox" className="h2h-btn h2h-btn-obsidian">
+                  Vào Sàn Blindbox →
+                </Link>
+                <Link href="/auctions" className="h2h-btn h2h-btn-outline">
+                  Xem Sàn Đấu giá
+                </Link>
               </div>
-
-              {buyerOrders.length === 0 ? (
-                <div className="h2h-empty-state">
-                  Bạn chưa có đơn hàng nào. Khám phá bộ sưu tập Blindbox hoặc
-                  phiên đấu giá C2C để bắt đầu.
-                </div>
-              ) : (
-                <div style={{ display: "grid", gap: 12 }}>
-                  {buyerOrders.map((order) => {
-                    const isPaid = order.payment_status === "paid";
-                    return (
+            </div>
+          ) : (
+            <div style={{ display: "grid", gap: 12 }}>
+              {buyerOrders.map((order) => {
+                const isPaid = order.payment_status === "paid";
+                return (
+                  <div
+                    key={order.id}
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 16,
+                      padding: "16px 18px",
+                      borderRadius: "var(--radius-md)",
+                      background: "var(--color-warm-cream)",
+                      border: "1px solid var(--color-sand)",
+                    }}
+                  >
+                    <div style={{ display: "grid", gap: 6 }}>
                       <div
-                        key={order.id}
                         style={{
                           display: "flex",
-                          flexWrap: "wrap",
-                          justifyContent: "space-between",
                           alignItems: "center",
-                          gap: 16,
-                          padding: "16px 18px",
-                          borderRadius: "var(--radius-md)",
-                          background: "var(--color-warm-cream)",
-                          border: "1px solid var(--color-sand)",
+                          gap: 8,
+                          flexWrap: "wrap",
                         }}
                       >
-                        <div style={{ display: "grid", gap: 6 }}>
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 8,
-                              flexWrap: "wrap",
-                            }}
-                          >
-                            <strong style={{ fontSize: 15 }}>
-                              {order.order_number}
-                            </strong>
-                            <span
-                              className={getStatusBadgeClass(
-                                order.payment_status
-                              )}
-                            >
-                              {formatStatusLabel(order.payment_status)}
-                            </span>
-                            <span className={getStatusBadgeClass(order.status)}>
-                              {formatStatusLabel(order.status)}
-                            </span>
-                          </div>
-                          <div
-                            style={{
-                              fontSize: 13,
-                              color: "var(--color-deep-brown)",
-                            }}
-                          >
-                            Tổng thanh toán:{" "}
-                            <strong>{formatVnd(order.total_minor)}</strong>
-                          </div>
-                        </div>
+                        <strong style={{ fontSize: 15 }}>
+                          {order.order_number}
+                        </strong>
+                        <span
+                          className={getStatusBadgeClass(order.payment_status)}
+                        >
+                          {formatStatusLabel(order.payment_status)}
+                        </span>
+                        <span className={getStatusBadgeClass(order.status)}>
+                          {formatStatusLabel(order.status)}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          color: "var(--color-deep-brown)",
+                        }}
+                      >
+                        Tổng thanh toán:{" "}
+                        <strong>{formatVnd(order.total_minor)}</strong>
+                      </div>
+                    </div>
 
-                        <div
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                      }}
+                    >
+                      {isPaid ? (
+                        <LuxuryButtonMotion>
+                          <button
+                            type="button"
+                            className="h2h-btn h2h-btn-champagne"
+                            onClick={() => {
+                              onRequestClose?.();
+                              openRevealForOrderIdOrLatest(order.id);
+                            }}
+                          >
+                            Mở hộp Blindbox →
+                          </button>
+                        </LuxuryButtonMotion>
+                      ) : (
+                        <span
                           style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 10,
+                            fontSize: 12,
+                            color: "var(--color-taupe)",
                           }}
                         >
-                          {isPaid ? (
-                            <LuxuryButtonMotion>
-                              <button
-                                type="button"
-                                className="h2h-btn h2h-btn-champagne"
-                                onClick={() => {
-                                  setDashboardOpen(false);
-                                  openRevealForOrderIdOrLatest(order.id);
-                                }}
-                              >
-                                Mở hộp Blindbox →
-                              </button>
-                            </LuxuryButtonMotion>
-                          ) : (
-                            <span
-                              style={{
-                                fontSize: 12,
-                                color: "var(--color-taupe)",
-                              }}
-                            >
-                              Hoàn tất thanh toán để mở hộp
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                          Hoàn tất thanh toán để mở hộp
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
+        </div>
+      )}
 
           {/* TAB 2: SELLER */}
           {activeTab === "seller" && (
@@ -1289,10 +1417,10 @@ export function RoleDashboardModal() {
               </div>
 
               {!isModerator ? (
-                <div className="h2h-empty-state">
-                  Tài khoản hiện tại ({roles.join(", ") || "BUYER"}) không có
-                  quyền <strong>MODERATOR</strong> hoặc <strong>ADMIN</strong>.
-                </div>
+                <RbacLockNotice
+                  requiredRolesLabel="MODERATOR hoặc ADMIN"
+                  currentRoles={roles}
+                />
               ) : moderationListings.length === 0 ? (
                 <div className="h2h-empty-state">
                   Hiện không có listing nào đang chờ kiểm duyệt (
@@ -1458,11 +1586,10 @@ export function RoleDashboardModal() {
               </div>
 
               {!isOperator ? (
-                <div className="h2h-empty-state">
-                  Tài khoản hiện tại ({roles.join(", ") || "BUYER"}) không có
-                  quyền <strong>SHOP_OPERATOR</strong> hoặc{" "}
-                  <strong>ADMIN</strong>.
-                </div>
+                <RbacLockNotice
+                  requiredRolesLabel="SHOP_OPERATOR hoặc ADMIN"
+                  currentRoles={roles}
+                />
               ) : (
                 <>
                   {/* Shop Inventory */}
@@ -1719,8 +1846,139 @@ export function RoleDashboardModal() {
               )}
             </div>
           )}
-        </div>
-      )}
+    </div>
+  );
+}
+
+export function DashboardPageView() {
+  const { user, setAuthModalOpen } = useStore();
+
+  return (
+    <section className="h2h-section h2h-section-ivory" id="dashboard">
+      <div className="h2h-container">
+        {!user ? (
+          <div
+            className="h2h-card"
+            style={{
+              padding: "clamp(24px, 3vw, 40px)",
+              background: "var(--color-warm-cream)",
+            }}
+          >
+            <div className="h2h-grid-2" style={{ alignItems: "start" }}>
+              <div
+                style={{
+                  padding: "var(--space-24)",
+                  borderRadius: "var(--radius-md)",
+                  background:
+                    "linear-gradient(155deg, var(--color-obsidian) 0%, var(--color-deep-brown) 100%)",
+                  color: "var(--color-ivory)",
+                  border: "1px solid rgba(182, 152, 115, 0.35)",
+                  display: "grid",
+                  gap: 14,
+                }}
+              >
+                <span
+                  className="h2h-eyebrow"
+                  style={{ color: "var(--color-champagne)" }}
+                >
+                  HYPE2HAND COLLECTOR WORKSPACE
+                </span>
+                <h1
+                  className="h2h-serif"
+                  style={{
+                    margin: 0,
+                    fontSize: "clamp(26px, 3vw, 34px)",
+                    lineHeight: 1.2,
+                  }}
+                >
+                  Đăng nhập để vào Không gian Tài khoản
+                </h1>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 14,
+                    lineHeight: 1.65,
+                    color: "var(--color-sand)",
+                  }}
+                >
+                  Theo dõi đơn mua &amp; mở hộp Blindbox, đăng ký kênh bán C2C
+                  Seller, hoặc truy cập phân hệ Kiểm duyệt (Moderator) &amp;
+                  Kho vận (Operator) theo đúng phân quyền RBAC.
+                </p>
+
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    paddingTop: 6,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="h2h-btn h2h-btn-champagne"
+                    onClick={() => setAuthModalOpen(true)}
+                  >
+                    Mở hộp thoại Đăng nhập
+                  </button>
+                  <Link
+                    href="/blindbox"
+                    className="h2h-btn h2h-btn-outline"
+                    style={{
+                      color: "var(--color-ivory)",
+                      borderColor: "rgba(215, 200, 180, 0.35)",
+                    }}
+                  >
+                    Khám phá Blindbox →
+                  </Link>
+                  <Link
+                    href="/auctions"
+                    className="h2h-btn h2h-btn-outline"
+                    style={{
+                      color: "var(--color-ivory)",
+                      borderColor: "rgba(215, 200, 180, 0.35)",
+                    }}
+                  >
+                    Xem Đấu giá →
+                  </Link>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  padding: "var(--space-24)",
+                  borderRadius: "var(--radius-md)",
+                  background: "var(--color-ivory)",
+                  border: "1px solid var(--color-sand)",
+                }}
+              >
+                <AuthFormPanel />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <DashboardWorkspace active={Boolean(user)} variant="page" />
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function RoleDashboardModal() {
+  const { user, dashboardOpen, setDashboardOpen } = useStore();
+
+  return (
+    <AnimatedModal
+      open={dashboardOpen && Boolean(user)}
+      onClose={() => setDashboardOpen(false)}
+      className="h2h-modal-card h2h-modal-card-wide"
+      ariaLabel="Hype2Hand Role Dashboard"
+    >
+      <DashboardWorkspace
+        active={dashboardOpen && Boolean(user)}
+        variant="modal"
+        onRequestClose={() => setDashboardOpen(false)}
+      />
     </AnimatedModal>
   );
 }
