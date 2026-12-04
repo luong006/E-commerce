@@ -44,6 +44,7 @@ import type {
   ShoppingCheckoutResponse,
   ShoppingCartResponse,
   ShoppingProductListResponse,
+  ShoppingReviewListResponse,
   AuctionRoom,
 } from "@/lib/types";
 
@@ -538,7 +539,7 @@ export function listShoppingCategories(signal?: AbortSignal) {
   return apiRequest<{ items: ShoppingCategory[] }>("/api/v1/shopping/categories", { signal, cache: "no-store" });
 }
 
-export function listShoppingProducts(params?: { category?: string; min_price?: number; max_price?: number; search?: string; limit?: number; offset?: number }, signal?: AbortSignal) {
+export function listShoppingProducts(params?: { category?: string; min_price?: number; max_price?: number; search?: string; sort?: "newest" | "price_asc" | "price_desc" | "rating"; limit?: number; offset?: number }, signal?: AbortSignal) {
   return apiRequest<ShoppingProductListResponse>("/api/v1/shopping/products", {
     query: params,
     signal,
@@ -548,6 +549,14 @@ export function listShoppingProducts(params?: { category?: string; min_price?: n
 
 export function getShoppingProduct(productId: string, signal?: AbortSignal) {
   return apiRequest<RecommerceProduct>(`/api/v1/shopping/products/${encodeURIComponent(productId)}`, { signal, cache: "no-store" });
+}
+
+export function listShoppingProductReviews(productId: string, params?: { stars?: number; limit?: number; offset?: number }, signal?: AbortSignal) {
+  return apiRequest<ShoppingReviewListResponse>(`/api/v1/shopping/products/${encodeURIComponent(productId)}/reviews`, {
+    query: params,
+    signal,
+    cache: "no-store",
+  });
 }
 
 export function addShoppingCartItem(payload: { cart_id: string; guest_token: string; product_id: string; quantity: number }) {
@@ -572,7 +581,7 @@ export function deleteShoppingCartItem(cartId: string, guestToken: string, produ
   );
 }
 
-export function checkoutShopping(token: string, payload: { cart_id: string; guest_token: string; shipping_address: Record<string, unknown>; shipping_minor: number; payment_method: "cod" | "bank_transfer"; selected_product_ids?: string[] }) {
+export function checkoutShopping(token: string, payload: { cart_id: string; guest_token: string; shipping_address: Record<string, unknown>; shipping_minor?: number; payment_method: "cod" | "bank_transfer"; selected_product_ids?: string[] }) {
   return apiRequest<ShoppingCheckoutResponse>("/api/v1/shopping/checkout", { method: "POST", token, body: payload });
 }
 

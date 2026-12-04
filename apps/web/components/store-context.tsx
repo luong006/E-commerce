@@ -642,7 +642,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           cart_id: checkoutSession.cartId,
           guest_token: checkoutSession.guestToken,
           shipping_address: shippingAddress,
-          shipping_minor: DEFAULT_SHIPPING_MINOR,
           payment_method: resolvedMethod,
         });
 
@@ -836,7 +835,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cartItems,
       cartCount,
       cartSubtotalMinor,
-      shippingMinor: DEFAULT_SHIPPING_MINOR,
+      shippingMinor: cartSubtotalMinor > 500000 ? 0 : DEFAULT_SHIPPING_MINOR,
       cartDrawerOpen,
       setCartDrawerOpen,
       addToCart,

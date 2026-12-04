@@ -21,6 +21,7 @@ from app.db.models.marketplace import (
     RecommerceReview,
 )
 from app.db.models.operations import PaymentAttempt
+from app.core.shipping import calculate_shipping_minor
 from app.db.session import get_session
 from app.identity.auth import CurrentUser, get_current_user
 
@@ -43,7 +44,7 @@ class ShoppingCheckoutRequest(BaseModel):
     cart_id: uuid.UUID
     guest_token: str = Field(min_length=16)
     shipping_address: dict[str, object]
-    shipping_minor: int = Field(default=30000, ge=0)
+    shipping_minor: int | None = Field(default=None, ge=0)
     payment_method: str = Field(pattern="^(cod|bank_transfer)$")
     selected_product_ids: list[uuid.UUID] | None = None
 
@@ -72,6 +73,11 @@ def _product_payload(db: Session, product: RecommerceProduct, include_reviews: b
         select(func.avg(RecommerceReview.stars), func.count(RecommerceReview.id))
         .where(RecommerceReview.product_id == product.id)
     ).one()
+    rating_counts = dict(db.execute(
+        select(RecommerceReview.stars, func.count(RecommerceReview.id))
+        .where(RecommerceReview.product_id == product.id)
+        .group_by(RecommerceReview.stars)
+    ).all())
     result: dict[str, object] = {
         "id": str(product.id), "title": product.title, "slug": product.slug,
         "description": product.description, "condition_code": product.condition_code,
@@ -84,6 +90,7 @@ def _product_payload(db: Session, product: RecommerceProduct, include_reviews: b
         "seller_name": seller.seller_name if seller else "H2H Seller",
         "images": [{"url": image.image_url, "alt": image.alt_text} for image in images],
         "rating_average": round(float(rating or 0), 1), "review_count": int(review_count or 0),
+        "rating_counts": {str(star): int(count) for star, count in rating_counts.items()},
     }
     if include_reviews:
         reviews = db.execute(
@@ -118,11 +125,23 @@ def list_shopping_products(
     min_price: int | None = Query(default=None, ge=0),
     max_price: int | None = Query(default=None, ge=0),
     search: str | None = None,
+    sort: str = Query(default="newest", pattern="^(newest|price_asc|price_desc|rating)$"),
     limit: int = Query(default=24, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_session),
 ):
-    query = select(RecommerceProduct).join(Category, Category.id == RecommerceProduct.category_id).where(
+    review_stats = (
+        select(
+            RecommerceReview.product_id.label("product_id"),
+            func.avg(RecommerceReview.stars).label("average_stars"),
+            func.count(RecommerceReview.id).label("review_count"),
+        )
+        .group_by(RecommerceReview.product_id)
+        .subquery()
+    )
+    query = select(RecommerceProduct).join(Category, Category.id == RecommerceProduct.category_id).outerjoin(
+        review_stats, review_stats.c.product_id == RecommerceProduct.id
+    ).where(
         RecommerceProduct.status == "active", Category.is_active.is_(True)
     )
     if category:
@@ -135,8 +154,21 @@ def list_shopping_products(
         term = f"%{search.strip()}%"
         query = query.where(RecommerceProduct.title.ilike(term))
     total = db.execute(select(func.count()).select_from(query.subquery())).scalar_one()
-    products = db.execute(query.order_by(RecommerceProduct.published_at.desc(), RecommerceProduct.created_at.desc()).limit(limit).offset(offset)).scalars().all()
-    return {"items": [_product_payload(db, product) for product in products], "total": total, "limit": limit, "offset": offset}
+    if sort == "price_asc":
+        ordering = (RecommerceProduct.price_minor.asc(), RecommerceProduct.created_at.desc())
+    elif sort == "price_desc":
+        ordering = (RecommerceProduct.price_minor.desc(), RecommerceProduct.created_at.desc())
+    elif sort == "rating":
+        ordering = (
+            func.coalesce(review_stats.c.average_stars, 0).desc(),
+            func.coalesce(review_stats.c.review_count, 0).desc(),
+            RecommerceProduct.published_at.desc().nullslast(),
+            RecommerceProduct.created_at.desc(),
+        )
+    else:
+        ordering = (RecommerceProduct.published_at.desc().nullslast(), RecommerceProduct.created_at.desc())
+    products = db.execute(query.order_by(*ordering).limit(limit).offset(offset)).scalars().all()
+    return {"items": [_product_payload(db, product) for product in products], "total": total, "limit": limit, "offset": offset, "sort": sort}
 
 
 @router.get("/products/{product_id}")
@@ -243,6 +275,7 @@ def shopping_checkout(payload: ShoppingCheckoutRequest, current: CurrentUser = D
         subtotal += product.price_minor * item.quantity
         products.append((item, product))
 
+    shipping_minor = calculate_shipping_minor(subtotal)
     order = RecommerceOrder(
         order_number=f"H2H-RC-{now.strftime('%Y%m%d')}-{secrets.token_hex(4).upper()}",
         buyer_user_id=current.user.id,
@@ -251,8 +284,8 @@ def shopping_checkout(payload: ShoppingCheckoutRequest, current: CurrentUser = D
         payment_method=payload.payment_method,
         currency_code="VND",
         subtotal_minor=subtotal,
-        shipping_minor=payload.shipping_minor,
-        total_minor=subtotal + payload.shipping_minor,
+        shipping_minor=shipping_minor,
+        total_minor=subtotal + shipping_minor,
         shipping_address_snapshot=payload.shipping_address,
         payment_due_at=now + timedelta(minutes=30),
     )
@@ -286,6 +319,7 @@ def shopping_checkout(payload: ShoppingCheckoutRequest, current: CurrentUser = D
         "order_id": str(order.id), "order_number": order.order_number,
         "status": order.status, "payment_status": order.payment_status,
         "payment_method": order.payment_method, "total_minor": order.total_minor,
+        "subtotal_minor": order.subtotal_minor, "shipping_minor": order.shipping_minor,
         "currency_code": order.currency_code, "payment_attempt_id": str(attempt.id),
     }
 
@@ -324,16 +358,32 @@ def confirm_shopping_order(order_id: uuid.UUID, current: CurrentUser = Depends(g
 
 
 @router.get("/products/{product_id}/reviews")
-def list_product_reviews(product_id: uuid.UUID, limit: int = Query(default=30, ge=1, le=100), offset: int = Query(default=0, ge=0), db: Session = Depends(get_session)):
+def list_product_reviews(
+    product_id: uuid.UUID,
+    stars: int | None = Query(default=None, ge=1, le=5),
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_session),
+):
     product = db.get(RecommerceProduct, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
-    rows = db.execute(select(RecommerceReview, User.display_name)
-        .join(User, User.id == RecommerceReview.buyer_user_id)
-        .where(RecommerceReview.product_id == product.id)
-        .order_by(RecommerceReview.created_at.desc()).limit(limit).offset(offset)).all()
     aggregate = db.execute(select(func.avg(RecommerceReview.stars), func.count(RecommerceReview.id)).where(RecommerceReview.product_id == product.id)).one()
-    return {"average": round(float(aggregate[0] or 0), 1), "count": int(aggregate[1] or 0), "items": [
+    counts = dict(db.execute(
+        select(RecommerceReview.stars, func.count(RecommerceReview.id))
+        .where(RecommerceReview.product_id == product.id)
+        .group_by(RecommerceReview.stars)
+    ).all())
+    query = select(RecommerceReview, User.display_name).join(User, User.id == RecommerceReview.buyer_user_id).where(
+        RecommerceReview.product_id == product.id
+    )
+    count_query = select(func.count(RecommerceReview.id)).where(RecommerceReview.product_id == product.id)
+    if stars is not None:
+        query = query.where(RecommerceReview.stars == stars)
+        count_query = count_query.where(RecommerceReview.stars == stars)
+    rows = db.execute(query.order_by(RecommerceReview.created_at.desc()).limit(limit).offset(offset)).all()
+    filtered_count = int(db.execute(count_query).scalar_one())
+    return {"average": round(float(aggregate[0] or 0), 1), "count": int(aggregate[1] or 0), "filtered_count": filtered_count, "stars": stars, "star_counts": {str(star): int(count) for star, count in counts.items()}, "items": [
         {"id": str(review.id), "stars": review.stars, "comment": review.comment, "buyer_name": name, "created_at": review.created_at.isoformat()}
         for review, name in rows
     ]}
@@ -347,7 +397,7 @@ def create_product_review(product_id: uuid.UUID, payload: ReviewRequest, current
     purchased = db.execute(select(RecommerceOrderItem)
         .join(RecommerceOrder, RecommerceOrder.id == RecommerceOrderItem.order_id)
         .where(RecommerceOrderItem.product_id == product.id, RecommerceOrder.buyer_user_id == current.user.id,
-            RecommerceOrder.status.in_(["paid", "confirmed", "shipped", "delivered", "completed"]))
+            RecommerceOrder.status.in_(["paid", "shipped", "delivered", "completed"]))
         .order_by(RecommerceOrder.created_at.desc())).scalars().first()
     if purchased is None:
         raise HTTPException(status_code=403, detail="Only verified buyers can review this product")

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useStore } from "@/components/store-context";
 import { useShoppingStore } from "@/components/shopping-store";
-import { createShoppingReview, formatVnd, getShoppingProduct } from "@/lib/api";
+import { createShoppingReview, formatVnd, getShoppingProduct, listShoppingProductReviews } from "@/lib/api";
 import type { RecommerceProduct } from "@/lib/types";
 
 export function ShoppingProductDetail({ productId }: { productId: string }) {
@@ -15,6 +16,9 @@ export function ShoppingProductDetail({ productId }: { productId: string }) {
   const [quantity, setQuantity] = useState(1);
   const [stars, setStars] = useState(5);
   const [reviewFilter, setReviewFilter] = useState(0);
+  const [filteredReviews, setFilteredReviews] = useState<RecommerceProduct["reviews"] | null>(null);
+  const [reviewFilterLoading, setReviewFilterLoading] = useState(false);
+  const [reviewCountsFromApi, setReviewCountsFromApi] = useState<Record<string, number>>({});
   const [comment, setComment] = useState("");
   const [reviewLoading, setReviewLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -40,9 +44,23 @@ export function ShoppingProductDetail({ productId }: { productId: string }) {
 
   const selectedImage = product.images[activeImage]?.url ?? "/images/collection-accessories.png";
   const reviews = product.reviews ?? [];
-  const visibleReviews = reviewFilter ? reviews.filter((review) => review.stars === reviewFilter) : reviews;
-  const reviewCounts = [5, 4, 3, 2, 1].map((value) => ({ stars: value, count: reviews.filter((review) => review.stars === value).length }));
+  const visibleReviews = filteredReviews ?? reviews;
+  const reviewCounts = [5, 4, 3, 2, 1].map((value) => ({ stars: value, count: reviewCountsFromApi[String(value)] ?? product.rating_counts?.[String(value)] ?? reviews.filter((review) => review.stars === value).length }));
   const stock = product.available_quantity;
+
+  async function filterReviews(starsFilter: number) {
+    setReviewFilter(starsFilter);
+    setReviewFilterLoading(true);
+    try {
+      const response = await listShoppingProductReviews(productId, { stars: starsFilter || undefined, limit: 100 });
+      setFilteredReviews(response.items);
+      setReviewCountsFromApi(response.star_counts);
+    } catch (reason) {
+      notify("error", reason instanceof Error ? reason.message : "Không thể tải đánh giá.");
+    } finally {
+      setReviewFilterLoading(false);
+    }
+  }
 
   async function submitReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,6 +73,9 @@ export function ShoppingProductDetail({ productId }: { productId: string }) {
       await createShoppingReview(token, productId, { stars, comment });
       const refreshed = await getShoppingProduct(productId);
       setProduct(refreshed);
+      setFilteredReviews(null);
+      setReviewFilter(0);
+      setReviewCountsFromApi({});
       setComment("");
       notify("success", "Đánh giá của bạn đã được đăng.");
     } catch (reason) {
@@ -69,8 +90,8 @@ export function ShoppingProductDetail({ productId }: { productId: string }) {
       <nav className="shopping-breadcrumb h2h-container" aria-label="Breadcrumb"><Link href="/">Trang chủ</Link><span>/</span><Link href="/shopping">Mua sắm</Link><span>/</span><span>{product.category_name}</span><span>/</span><strong>{product.title}</strong></nav>
       <section className="shopping-product-detail h2h-container">
         <div className="shopping-gallery">
-          <div className="shopping-gallery-main"><img src={selectedImage} alt={product.images[activeImage]?.alt ?? product.title} /></div>
-          <div className="shopping-gallery-thumbs">{product.images.map((image, index) => <button key={`${image.url}-${index}`} className={index === activeImage ? "selected" : ""} onClick={() => setActiveImage(index)} aria-label={`Xem ảnh ${index + 1}`}><img src={image.url} alt={image.alt ?? `${product.title} ${index + 1}`} /></button>)}</div>
+          <div className="shopping-gallery-main"><Image src={selectedImage} alt={product.images[activeImage]?.alt ?? product.title} fill priority sizes="(max-width: 760px) 100vw, 48vw" unoptimized /></div>
+          <div className="shopping-gallery-thumbs">{product.images.map((image, index) => <button key={`${image.url}-${index}`} className={index === activeImage ? "selected" : ""} onClick={() => setActiveImage(index)} aria-label={`Xem ảnh ${index + 1}`}><Image src={image.url} alt={image.alt ?? `${product.title} ${index + 1}`} width={68} height={62} unoptimized /></button>)}</div>
         </div>
         <div className="shopping-product-info">
           <span className="h2h-eyebrow">{product.category_name ?? "RE-LOVED MARKET"}</span>
@@ -90,10 +111,10 @@ export function ShoppingProductDetail({ productId }: { productId: string }) {
 
       <section id="shopping-reviews" className="shopping-reviews-section"><div className="h2h-container"><div className="shopping-section-heading"><div><span className="h2h-eyebrow">COMMUNITY NOTES</span><h2>Đánh giá sản phẩm</h2></div></div><div className="shopping-review-summary"><strong>{product.rating_average.toFixed(1)}</strong><span>★★★★★<small>{product.review_count} đánh giá</small></span><div>{reviewCounts.map(({ stars: value, count: starCount }) => <div key={value}><span>{value} sao</span><progress max={product.review_count || 1} value={starCount} /></div>)}</div></div>
         <div className="shopping-review-filters" aria-label="Lọc đánh giá theo số sao">
-          <button type="button" className={reviewFilter === 0 ? "active" : ""} aria-pressed={reviewFilter === 0} onClick={() => setReviewFilter(0)}>Tất cả ({reviews.length})</button>
-          {reviewCounts.map(({ stars: value, count: starCount }) => <button type="button" key={value} className={reviewFilter === value ? "active" : ""} aria-pressed={reviewFilter === value} onClick={() => setReviewFilter(value)}>{value} sao ({starCount})</button>)}
+          <button type="button" className={reviewFilter === 0 ? "active" : ""} aria-pressed={reviewFilter === 0} onClick={() => void filterReviews(0)}>Tất cả ({product.review_count})</button>
+          {reviewCounts.map(({ stars: value, count: starCount }) => <button type="button" key={value} className={reviewFilter === value ? "active" : ""} aria-pressed={reviewFilter === value} onClick={() => void filterReviews(value)}>{value} sao ({starCount})</button>)}
         </div>
-        <div className="shopping-review-columns"><div className="shopping-review-list">{visibleReviews.length ? visibleReviews.map((review) => <article key={review.id}><div><strong>{review.buyer_name}</strong><time>{new Date(review.created_at).toLocaleDateString("vi-VN")}</time></div><span className="shopping-review-stars">{"★".repeat(review.stars)}{"☆".repeat(5 - review.stars)}</span><p>{review.comment}</p><small>Đã mua hàng</small></article>) : <div className="shopping-empty-reviews">{reviews.length ? "Chưa có đánh giá ở mức sao này." : "Chưa có đánh giá. Người mua đã xác nhận đơn có thể để lại nhận xét tại đây."}</div>}</div>
+        <div className="shopping-review-columns"><div className="shopping-review-list">{reviewFilterLoading ? <div className="shopping-empty-reviews">Đang tải đánh giá...</div> : visibleReviews.length ? visibleReviews.map((review) => <article key={review.id}><div><strong>{review.buyer_name}</strong><time>{new Date(review.created_at).toLocaleDateString("vi-VN")}</time></div><span className="shopping-review-stars">{"★".repeat(review.stars)}{"☆".repeat(5 - review.stars)}</span><p>{review.comment}</p><small>Đã mua hàng</small></article>) : <div className="shopping-empty-reviews">{reviews.length || reviewFilter ? "Chưa có đánh giá ở mức sao này." : "Chưa có đánh giá. Người mua đã xác nhận đơn có thể để lại nhận xét tại đây."}</div>}</div>
           <form className="shopping-review-form" onSubmit={submitReview}><h3>Viết đánh giá</h3><span>Chỉ tài khoản có đơn hàng hợp lệ mới được gửi đánh giá.</span><div className="shopping-star-picker" role="radiogroup" aria-label="Chọn số sao">{[1, 2, 3, 4, 5].map((value) => <button key={value} type="button" aria-label={`${value} sao`} aria-pressed={stars === value} onClick={() => setStars(value)}>{value <= stars ? "★" : "☆"}</button>)}</div><textarea value={comment} onChange={(event) => setComment(event.target.value)} minLength={2} maxLength={4000} placeholder="Chia sẻ tình trạng và trải nghiệm nhận hàng..." required /><button className="h2h-btn h2h-btn-obsidian h2h-btn-full" disabled={reviewLoading}>{reviewLoading ? "Đang gửi..." : "Gửi đánh giá"}</button></form>
         </div>
       </div></section>

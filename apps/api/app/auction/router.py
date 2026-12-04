@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.db.models.auction import AuctionListing, AuctionOrder, AuctionSession, Bid
 from app.db.models.marketplace import (
     AuctionRoom,
+    AuctionRoomCalloutEvent,
     AuctionRoomDepositEvent,
     AuctionRoomLot,
     AuctionRoomParticipant,
@@ -40,7 +41,7 @@ class CreateAuctionRoomRequest(BaseModel):
     title: str = Field(min_length=3, max_length=200)
     description: str | None = Field(default=None, max_length=4000)
     auction_session_ids: list[uuid.UUID] = Field(min_length=3, max_length=50)
-    entry_deposit_minor: int = Field(ge=0)
+    entry_deposit_rate_bps: int = Field(default=500, ge=1, le=10000)
     lot_deposit_rate_bps: int = Field(default=1000, ge=1, le=10000)
     countdown_seconds: int = Field(default=15, ge=10, le=15)
     callout_interval_seconds: int = Field(default=5, ge=5, le=5)
@@ -95,6 +96,9 @@ def _advance_room_if_entry_ready(db: Session, room: AuctionRoom, now: datetime) 
         return
     if room.current_position > 0:
         return
+    # The session factory disables autoflush, so a participant marked active in
+    # this transaction would otherwise be invisible to the count below.
+    db.flush()
     ready = db.execute(
         select(func.count(AuctionRoomParticipant.id)).where(
             AuctionRoomParticipant.room_id == room.id,
@@ -138,11 +142,14 @@ def create_auction_room(
             raise HTTPException(status_code=409, detail="Auction sessions with accepted bids cannot be moved into a room")
 
     starts_at = utc_datetime(payload.starts_at)
+    reference_value_minor = sum(session.starting_bid_minor for session in sessions)
+    entry_deposit_minor = max(1, (reference_value_minor * payload.entry_deposit_rate_bps + 9999) // 10000)
     room = AuctionRoom(
         title=payload.title.strip(),
         description=payload.description,
         status="scheduled",
-        entry_deposit_minor=payload.entry_deposit_minor,
+        entry_deposit_minor=entry_deposit_minor,
+        entry_deposit_rate_bps=payload.entry_deposit_rate_bps,
         lot_deposit_rate_bps=payload.lot_deposit_rate_bps,
         countdown_seconds=payload.countdown_seconds,
         callout_interval_seconds=payload.callout_interval_seconds,
@@ -165,7 +172,11 @@ def create_auction_room(
             status="queued",
         ))
     db.commit()
-    return {"room_id": str(room.id), "title": room.title, "lot_count": len(sessions), "status": room.status}
+    return {
+        "room_id": str(room.id), "title": room.title, "lot_count": len(sessions),
+        "status": room.status, "entry_deposit_minor": room.entry_deposit_minor,
+        "entry_deposit_rate_bps": room.entry_deposit_rate_bps,
+    }
 
 
 @router.get("/rooms")
@@ -185,6 +196,7 @@ def list_auction_rooms(
         items.append({
             "room_id": str(room.id), "title": room.title, "description": room.description,
             "status": room.status, "entry_deposit_minor": room.entry_deposit_minor,
+            "entry_deposit_rate_bps": room.entry_deposit_rate_bps,
             "countdown_seconds": room.countdown_seconds,
             "callout_interval_seconds": room.callout_interval_seconds,
             "starts_at": room.starts_at.isoformat(), "ends_at": room.ends_at.isoformat() if room.ends_at else None,
@@ -198,6 +210,12 @@ def get_auction_room(room_id: uuid.UUID, db: Session = Depends(get_session)):
     room = db.get(AuctionRoom, room_id)
     if room is None:
         raise HTTPException(status_code=404, detail="Auction room not found")
+    # Read-through safety net: advance callouts and close lots even when the
+    # background scheduler is disabled (single-instance demo deployments).
+    # The scheduler remains the primary driver when enabled.
+    if room.status in {"scheduled", "live"}:
+        process_auction_room_tick(db, room_id)
+        room = db.get(AuctionRoom, room_id)
     lots = db.execute(
         select(AuctionRoomLot).where(AuctionRoomLot.room_id == room.id).order_by(AuctionRoomLot.position)
     ).scalars().all()
@@ -209,16 +227,29 @@ def get_auction_room(room_id: uuid.UUID, db: Session = Depends(get_session)):
             select(Bid).where(Bid.auction_session_id == lot.auction_session_id)
             .order_by(Bid.amount_minor.desc(), Bid.sequence_number.asc()).limit(1)
         ).scalar_one_or_none()
+        callouts = db.execute(
+            select(AuctionRoomCalloutEvent)
+            .where(AuctionRoomCalloutEvent.room_lot_id == lot.id)
+            .order_by(AuctionRoomCalloutEvent.sequence_number)
+        ).scalars().all()
         output.append({
             "room_lot_id": str(lot.id), "position": lot.position, "status": lot.status,
             "title": listing.title if listing else "Unavailable lot",
             "description": listing.description if listing else "",
             "condition_code": listing.condition_code if listing else "unknown",
             "auction_session_id": str(lot.auction_session_id),
+            "current_bid_id": str(highest.id) if highest else None,
             "current_bid_minor": highest.amount_minor if highest else None,
             "minimum_bid_minor": (highest.amount_minor + session.minimum_increment_minor) if highest else session.starting_bid_minor,
             "callout_count": lot.callout_count,
             "callout_due_at": lot.callout_due_at.isoformat() if lot.callout_due_at else None,
+            "callouts": [{
+                "sequence_number": item.sequence_number,
+                "callout_count": item.callout_count,
+                "bid_id": str(item.bid_id) if item.bid_id else None,
+                "amount_minor": item.amount_minor,
+                "occurred_at": item.occurred_at.isoformat(),
+            } for item in callouts],
             "ends_at": session.ends_at.isoformat() if session else None,
             "winner_user_id": str(lot.winner_user_id) if lot.winner_user_id else None,
             "product_deposit_minor": lot.product_deposit_minor,
@@ -226,6 +257,7 @@ def get_auction_room(room_id: uuid.UUID, db: Session = Depends(get_session)):
     return {
         "room_id": str(room.id), "title": room.title, "description": room.description,
         "status": room.status, "entry_deposit_minor": room.entry_deposit_minor,
+        "entry_deposit_rate_bps": room.entry_deposit_rate_bps,
         "countdown_seconds": room.countdown_seconds,
         "callout_interval_seconds": room.callout_interval_seconds,
         "current_position": room.current_position, "starts_at": room.starts_at.isoformat(),
@@ -342,20 +374,49 @@ def process_auction_room_tick(db: Session, room_id: uuid.UUID, now: datetime | N
         AuctionRoomLot.position == room.current_position,
     ).with_for_update()).scalar_one_or_none() if room.current_position else None
     event = None
-    if lot is not None and lot.status == "bidding" and lot.callout_due_at and now >= utc_datetime(lot.callout_due_at):
-        lot.callout_count = min(lot.callout_count + 1, 3)
-        event = {"type": "callout", "callout_count": lot.callout_count}
-        lot.callout_due_at = now + timedelta(seconds=room.callout_interval_seconds)
+    if lot is not None and lot.status == "bidding" and lot.callout_due_at:
         session = db.get(AuctionSession, lot.auction_session_id)
-        if now >= utc_datetime(session.ends_at):
-            lot.callout_count = 3
+        sequence_number = db.execute(
+            select(func.coalesce(func.max(AuctionRoomCalloutEvent.sequence_number), 0))
+            .where(AuctionRoomCalloutEvent.room_lot_id == lot.id)
+        ).scalar_one()
+        while lot.callout_count < 3 and now >= utc_datetime(lot.callout_due_at):
+            callout_at = utc_datetime(lot.callout_due_at)
+            lot.callout_count += 1
+            highest_at_call = db.execute(
+                select(Bid).where(
+                    Bid.auction_session_id == session.id,
+                    Bid.accepted_at <= callout_at,
+                ).order_by(Bid.amount_minor.desc(), Bid.sequence_number.asc()).limit(1)
+            ).scalar_one_or_none()
+            # Increment locally: the session disables autoflush, so re-querying
+            # MAX() inside the loop would reuse the same sequence number.
+            sequence_number += 1
+            callout_amount = highest_at_call.amount_minor if highest_at_call else session.starting_bid_minor
+            db.add(AuctionRoomCalloutEvent(
+                room_lot_id=lot.id,
+                sequence_number=sequence_number,
+                callout_count=lot.callout_count,
+                bid_id=highest_at_call.id if highest_at_call else None,
+                amount_minor=callout_amount,
+                occurred_at=callout_at,
+            ))
+            event = {
+                "type": "callout",
+                "callout_count": lot.callout_count,
+                "amount_minor": callout_amount,
+                "sequence_number": sequence_number,
+            }
+            lot.callout_due_at = callout_at + timedelta(seconds=room.callout_interval_seconds)
+
+        if now >= utc_datetime(session.ends_at) and lot.callout_count >= 3:
             highest = db.execute(select(Bid).where(Bid.auction_session_id == session.id)
                 .order_by(Bid.amount_minor.desc(), Bid.sequence_number.asc()).limit(1)).scalar_one_or_none()
             if highest is None:
                 lot.status = "ended_no_bids"
                 session.status = "ended_no_bids"
                 session.settled_at = now
-                event["type"] = "lot_closed_no_bids"
+                event = {"type": "lot_closed_no_bids", "callout_count": 3}
                 _room_advance(db, room, now)
             else:
                 lot.status = "awaiting_product_deposit"
@@ -364,7 +425,7 @@ def process_auction_room_tick(db: Session, room_id: uuid.UUID, now: datetime | N
                 lot.product_deposit_minor = max(1, (highest.amount_minor * room.lot_deposit_rate_bps + 9999) // 10000)
                 session.status = "ended_with_winner"
                 session.settled_at = now
-                event = {"type": "lot_won", "callout_count": 3, "winner_user_id": str(highest.bidder_user_id), "product_deposit_minor": lot.product_deposit_minor}
+                event = {"type": "lot_won", "callout_count": 3, "winner_user_id": str(highest.bidder_user_id), "winning_amount_minor": highest.amount_minor, "product_deposit_minor": lot.product_deposit_minor}
     db.commit()
     return {"room_id": str(room.id), "room_status": room.status, "current_position": room.current_position, "event": event}
 
@@ -445,6 +506,7 @@ def list_auctions(
         select(AuctionSession)
         .join(AuctionListing, AuctionListing.id == AuctionSession.listing_id)
         .where(AuctionListing.moderation_status == "approved")
+        .where(~AuctionSession.id.in_(select(AuctionRoomLot.auction_session_id)))
         .order_by(AuctionSession.ends_at.asc())
         .limit(limit)
         .offset(offset)
@@ -660,7 +722,10 @@ def place_bid(
         room_lot.callout_count = 0
         room_lot.callout_due_at = now + timedelta(seconds=room.callout_interval_seconds)
 
-    if session.anti_sniping_window_seconds > 0:
+    # Room lots use the room's own countdown + callout cycle. Applying the
+    # single-session anti-sniping extension here would override the 10-15s
+    # countdown with a much longer window.
+    if room is None and session.anti_sniping_window_seconds > 0:
         remaining = (ends_at - now).total_seconds()
         if 0 < remaining <= session.anti_sniping_window_seconds:
             base_end = max(ends_at, now)

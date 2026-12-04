@@ -101,6 +101,8 @@ export default function ShoppingCartPage() {
         ))}
       </section>
 
+      {lines.length > 0 ? <section className="shopping-cart-voucher h2h-container"><span>H2H Voucher</span><strong>Ưu đãi</strong><small>Chưa có chương trình giảm giá áp dụng cho giỏ này.</small><button type="button" disabled>Chọn voucher</button></section> : null}
+
       {checkoutOpen || checkoutResult ? (
         <section id="shopping-cart-checkout" className="shopping-cart-checkout h2h-container">
           <div className="shopping-section-heading"><div><span className="h2h-eyebrow">CHECKOUT · DEMO PAYMENT</span><h2>Thông tin nhận hàng</h2></div></div>

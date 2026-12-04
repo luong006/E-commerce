@@ -42,15 +42,18 @@ API health check: `http://localhost:8000/health`; interactive API docs: `http://
 
 ## Demo seed data
 
-Create disposable demo Blindbox and auction records after migrations:
+Create disposable demo catalog and auction-room records after migrations:
 
 ```bash
 cd apps/api
 source .venv/bin/activate
+alembic upgrade head
 python scripts/seed_demo.py
 ```
 
-The seed is idempotent. It creates 2 active Blindbox products/SKUs, 1 demo C2C seller profile, and 2 auction listings/sessions. It is intended for local or coursework/demo databases; do not run it as an automatic production migration.
+The seed is idempotent. On an empty database it creates **100 Blindbox products/SKUs across 10 categories**, **10 auction listings/sessions**, **1 sequential auction room with 4 lots**, and **30 re-commerce products with 90 gallery images**. It is intended for local or coursework/demo databases; do not run it as an automatic production migration.
+
+Auction rooms advance through the shared room processor on every room read, so the 5-second callouts and 10–15-second countdowns work even when the background scheduler is off. Set `AUCTION_SCHEDULER_ENABLED=true` on a long-running API process to also advance rooms when nobody is viewing them.
 
 ## Deployment targets
 

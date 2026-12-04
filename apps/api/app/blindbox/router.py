@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.cache import get_cache
+from app.core.shipping import calculate_shipping_minor
 from app.db.models.blindbox import (
     BlindboxProduct,
     BlindboxProductImage,
@@ -50,7 +51,7 @@ class CheckoutRequest(BaseModel):
     cart_id: uuid.UUID
     guest_token: str
     shipping_address: dict[str, object]
-    shipping_minor: int = Field(default=0, ge=0)
+    shipping_minor: int | None = Field(default=None, ge=0)
     payment_method: str = Field(default="cod", pattern="^(cod|bank_transfer)$")
 
 
@@ -221,6 +222,7 @@ def checkout(payload: CheckoutRequest, current=Depends(get_current_user), db: Se
             line_total = sku.price_minor * item.quantity
             subtotal += line_total
 
+        shipping_minor = calculate_shipping_minor(subtotal)
         order_number = f"H2H-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{secrets.token_hex(4).upper()}"
         order = ShopOrder(
             order_number=order_number,
@@ -229,9 +231,9 @@ def checkout(payload: CheckoutRequest, current=Depends(get_current_user), db: Se
             payment_status="unpaid",
             currency_code=currency,
             subtotal_minor=subtotal,
-            shipping_minor=payload.shipping_minor,
+            shipping_minor=shipping_minor,
             discount_minor=0,
-            total_minor=subtotal + payload.shipping_minor,
+            total_minor=subtotal + shipping_minor,
             shipping_address_snapshot=payload.shipping_address,
             policy_snapshot={
                 "randomness_disclosure_version": "mvp-v1",
@@ -294,6 +296,7 @@ def checkout(payload: CheckoutRequest, current=Depends(get_current_user), db: Se
         return {
             "order_id": str(order.id), "order_number": order.order_number,
             "status": order.status, "payment_status": order.payment_status,
+            "subtotal_minor": order.subtotal_minor, "shipping_minor": order.shipping_minor,
             "total_minor": order.total_minor, "currency_code": order.currency_code,
             "payment_attempt_id": str(attempt.id), "reservation_count": len(reservations),
         }

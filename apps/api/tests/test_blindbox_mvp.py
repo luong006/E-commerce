@@ -116,12 +116,13 @@ def test_blindbox_vertical_slice(api):
             "phone_e164": "+84900000000",
             "address_line": "Test address",
         },
-        "shipping_minor": 30000,
+        "shipping_minor": 0,
         "payment_method": "bank_transfer",
     })
     assert checkout.status_code == 200, checkout.text
     checkout_data = checkout.json()
     assert checkout_data["total_minor"] == 530000
+    assert checkout_data["shipping_minor"] == 30000
     assert checkout_data["reservation_count"] == 1
 
     paid = client.post(

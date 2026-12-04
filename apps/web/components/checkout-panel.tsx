@@ -17,6 +17,8 @@ export interface CheckoutAddress extends Record<string, unknown> {
 
 export interface CheckoutOrderSummary {
   order_number: string;
+  subtotal_minor?: number;
+  shipping_minor?: number;
   total_minor: number;
   payment_status: string;
   payment_method?: CheckoutPaymentMethod;
@@ -91,6 +93,8 @@ export function CheckoutPanel({
           <strong>{result.order_number}</strong>
           <span>{formatPaymentStatus(result.payment_status)}</span>
           <div><span>Phương thức</span><b>{activeMethod === "bank_transfer" ? "Chuyển khoản QR (demo)" : "COD · thu khi giao"}</b></div>
+          {result.subtotal_minor !== undefined ? <div><span>Tạm tính</span><b>{formatVnd(result.subtotal_minor)}</b></div> : null}
+          {result.shipping_minor !== undefined ? <div><span>Vận chuyển</span><b>{result.shipping_minor === 0 ? "Miễn phí" : formatVnd(result.shipping_minor)}</b></div> : null}
           <div><span>Tổng đơn</span><b>{formatVnd(totalMinor)}</b></div>
         </div>
 

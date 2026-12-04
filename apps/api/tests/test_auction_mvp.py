@@ -15,7 +15,7 @@ from app.db.models.operations import PaymentAttempt
 from app.db.session import get_session
 from app.main import app
 from app.identity.auth import hash_password
-from app.db.models.marketplace import AuctionRoomDepositEvent, AuctionRoomLot, AuctionRoomParticipant
+from app.db.models.marketplace import AuctionRoom, AuctionRoomCalloutEvent, AuctionRoomDepositEvent, AuctionRoomLot, AuctionRoomParticipant
 from app.auction.router import process_auction_room_tick
 
 
@@ -74,7 +74,7 @@ def auction_api(tmp_path):
         ids = {"auction": str(auction.id), "bidder": str(bidder.id)}
 
     def override_session():
-        with Session(engine) as db:
+        with Session(engine, autoflush=False) as db:
             yield db
 
     app.dependency_overrides[get_session] = override_session
@@ -249,14 +249,15 @@ def test_sequential_room_requires_deposits_and_refunds_entry_deposit(auction_api
     created = client.post("/api/v1/auctions/rooms", headers=admin_headers, json={
         "title": "Friday Collectors Room",
         "auction_session_ids": session_ids,
-        "entry_deposit_minor": 20000,
+        "entry_deposit_rate_bps": 500,
         "lot_deposit_rate_bps": 1000,
-        "countdown_seconds": 15,
+        "countdown_seconds": 10,
         "callout_interval_seconds": 5,
         "starts_at": (now - timedelta(minutes=1)).isoformat(),
     })
     assert created.status_code == 201, created.text
     room_id = created.json()["room_id"]
+    assert created.json()["entry_deposit_minor"] == 35000
 
     blocked_bid = client.post(f"/api/v1/auctions/{session_ids[0]}/bids", headers=bidder_headers, json={"amount_minor": 550000})
     assert blocked_bid.status_code == 409
@@ -266,27 +267,84 @@ def test_sequential_room_requires_deposits_and_refunds_entry_deposit(auction_api
     assert joined.json()["status"] == "deposit_pending"
     paid_entry = client.post(f"/api/v1/auctions/rooms/{room_id}/entry-deposit/confirm", headers=bidder_headers)
     assert paid_entry.status_code == 200
+    with Session(engine) as db:
+        room_after_deposit = db.get(AuctionRoom, UUID(room_id))
+        assert room_after_deposit.status == "live"
+        assert room_after_deposit.current_position == 1
     room_state = client.get(f"/api/v1/auctions/rooms/{room_id}").json()
     assert room_state["current_position"] == 1
     assert room_state["lots"][0]["status"] == "bidding"
+
+    # Room lots must not appear twice on the standalone auction market.
+    standalone = client.get("/api/v1/auctions").json()["items"]
+    assert not any(item["auction_session_id"] in session_ids for item in standalone)
+
+    # Seeded sessions normally carry a long anti-sniping window. Room lots must
+    # still honour the room's 10-15s countdown after a higher bid.
+    with Session(engine) as db:
+        room_session = db.get(AuctionSession, UUID(session_ids[0]))
+        room_session.anti_sniping_window_seconds = 60
+        room_session.anti_sniping_extension_seconds = 120
+        db.commit()
 
     bid = client.post(f"/api/v1/auctions/{session_ids[0]}/bids", headers=bidder_headers, json={
         "amount_minor": 550000, "idempotency_key": "room-bid-1",
     })
     assert bid.status_code == 201, bid.text
     with Session(engine) as db:
+        room_session = db.get(AuctionSession, UUID(session_ids[0]))
+        ends_at = room_session.ends_at
+        if ends_at.tzinfo is None:
+            ends_at = ends_at.replace(tzinfo=timezone.utc)
+        assert ends_at - datetime.now(timezone.utc) <= timedelta(seconds=12)
+    with Session(engine) as db:
         session = db.get(AuctionSession, UUID(session_ids[0]))
         lot = db.execute(select(AuctionRoomLot).where(AuctionRoomLot.auction_session_id == session.id)).scalar_one()
-        session.starts_at = datetime.now(timezone.utc) - timedelta(seconds=20)
-        session.ends_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         lot.callout_due_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        session.ends_at = datetime.now(timezone.utc) + timedelta(seconds=30)
+        db.commit()
+    # A room read must advance a due callout even without the scheduler or an
+    # explicit /tick request.
+    callout_room = client.get(f"/api/v1/auctions/rooms/{room_id}").json()
+    assert callout_room["lots"][0]["callout_count"] == 1
+    assert len(callout_room["lots"][0]["callouts"]) == 1
+
+    raised_bid = client.post(f"/api/v1/auctions/{session_ids[0]}/bids", headers=bidder_headers, json={
+        "amount_minor": 600000, "idempotency_key": "room-bid-2-after-callout",
+    })
+    assert raised_bid.status_code == 201, raised_bid.text
+    with Session(engine) as db:
+        session = db.get(AuctionSession, UUID(session_ids[0]))
+        lot = db.execute(select(AuctionRoomLot).where(AuctionRoomLot.auction_session_id == session.id)).scalar_one()
+        test_now = datetime.now(timezone.utc)
+        highest_bid = db.execute(
+            select(Bid).where(Bid.auction_session_id == session.id).order_by(Bid.amount_minor.desc())
+        ).scalars().first()
+        highest_bid.accepted_at = test_now - timedelta(seconds=6)
+        session.starts_at = test_now - timedelta(seconds=20)
+        session.ends_at = test_now - timedelta(seconds=1)
+        lot.callout_due_at = test_now - timedelta(seconds=6)
         db.commit()
 
     with Session(engine) as db:
-        ticked = process_auction_room_tick(db, UUID(room_id))
+        second_callout = process_auction_room_tick(db, UUID(room_id), test_now)
+    assert second_callout is not None
+    assert second_callout["event"]["type"] == "callout"
+    assert second_callout["event"]["callout_count"] == 2
+    with Session(engine) as db:
+        ticked = process_auction_room_tick(db, UUID(room_id), test_now + timedelta(seconds=5))
     assert ticked is not None
     assert ticked["event"]["type"] == "lot_won"
-    assert ticked["event"]["product_deposit_minor"] == 55000
+    assert ticked["event"]["winning_amount_minor"] == 600000
+    assert ticked["event"]["product_deposit_minor"] == 60000
+    with Session(engine) as db:
+        callouts = db.execute(
+            select(AuctionRoomCalloutEvent)
+            .where(AuctionRoomCalloutEvent.room_lot_id == UUID(room_state["lots"][0]["room_lot_id"]))
+            .order_by(AuctionRoomCalloutEvent.sequence_number)
+        ).scalars().all()
+        assert [event.callout_count for event in callouts] == [1, 1, 2, 3]
+        assert [event.amount_minor for event in callouts] == [500000, 600000, 600000, 600000]
 
     premature = client.post(f"/api/v1/auctions/{session_ids[1]}/bids", headers=bidder_headers, json={"amount_minor": 100000})
     assert premature.status_code == 409
@@ -300,17 +358,18 @@ def test_sequential_room_requires_deposits_and_refunds_entry_deposit(auction_api
 
     with Session(engine) as db:
         order = db.execute(select(AuctionOrder).where(AuctionOrder.auction_session_id == UUID(session_ids[0]))).scalar_one()
-        assert order.deposit_paid_minor == 55000
+        assert order.deposit_paid_minor == 60000
         payment_attempt = db.execute(select(PaymentAttempt).where(PaymentAttempt.auction_order_id == order.id)).scalar_one()
-        assert payment_attempt.amount_minor == 495000
+        assert payment_attempt.amount_minor == 540000
 
     for position in (2, 3):
         with Session(engine) as db:
             session = db.get(AuctionSession, UUID(session_ids[position - 1]))
             lot = db.execute(select(AuctionRoomLot).where(AuctionRoomLot.auction_session_id == session.id)).scalar_one()
-            session.starts_at = datetime.now(timezone.utc) - timedelta(seconds=20)
-            session.ends_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-            lot.callout_due_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            test_now = datetime.now(timezone.utc)
+            session.starts_at = test_now - timedelta(seconds=20)
+            session.ends_at = test_now - timedelta(seconds=1)
+            lot.callout_due_at = test_now - timedelta(seconds=11)
             db.commit()
         advanced = client.post(f"/api/v1/auctions/rooms/{room_id}/tick", headers=bidder_headers)
         assert advanced.status_code == 200

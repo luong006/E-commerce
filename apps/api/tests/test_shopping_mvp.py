@@ -102,6 +102,11 @@ def test_shopping_catalog_cart_checkout_and_verified_review(shopping_api):
         "stars": 5, "comment": "Sản phẩm đúng mô tả, đóng gói cẩn thận.",
     })
     assert review.status_code == 201, review.text
+    filtered_reviews = client.get(f"/api/v1/shopping/products/{product_id}/reviews", params={"stars": 5})
+    assert filtered_reviews.status_code == 200
+    assert filtered_reviews.json()["count"] == 1
+    assert filtered_reviews.json()["filtered_count"] == 1
+    assert filtered_reviews.json()["items"][0]["stars"] == 5
     duplicate = client.post(f"/api/v1/shopping/products/{product_id}/reviews", headers=headers, json={
         "stars": 4, "comment": "Đánh giá lần hai",
     })
@@ -132,6 +137,46 @@ def test_cod_order_is_not_marked_paid_at_checkout_confirmation(shopping_api):
     result = client.post(f"/api/v1/shopping/orders/{checkout.json()['order_id']}/confirm", headers=headers)
     assert result.status_code == 200
     assert result.json()["payment_status"] == "due_on_delivery"
+
+    review_before_delivery = client.post(
+        f"/api/v1/shopping/products/{product_id}/reviews",
+        headers=headers,
+        json={"stars": 5, "comment": "Đơn COD chưa giao hàng"},
+    )
+    assert review_before_delivery.status_code == 403
+
+
+def test_catalog_sort_contract(shopping_api):
+    client, engine, product_id, headers = shopping_api
+    with Session(engine) as db:
+        first = db.get(RecommerceProduct, UUID(product_id))
+        second = RecommerceProduct(
+            seller_profile_id=first.seller_profile_id,
+            category_id=first.category_id,
+            title="Áo khoác giá cao hơn",
+            slug="ao-khoac-gia-cao-hon-sort-test",
+            description="Sản phẩm kiểm tra sort.",
+            condition_code="used_good",
+            price_minor=500000,
+            stock_quantity=1,
+            reserved_quantity=0,
+            status="active",
+            published_at=datetime.now(timezone.utc),
+        )
+        db.add(second)
+        db.commit()
+        second_id = str(second.id)
+
+    ascending = client.get("/api/v1/shopping/products", params={"sort": "price_asc"})
+    assert ascending.status_code == 200
+    assert [item["id"] for item in ascending.json()["items"]] == [product_id, second_id]
+
+    descending = client.get("/api/v1/shopping/products", params={"sort": "price_desc"})
+    assert descending.status_code == 200
+    assert [item["id"] for item in descending.json()["items"]] == [second_id, product_id]
+
+    invalid_sort = client.get("/api/v1/shopping/products", params={"sort": "sales_fake"})
+    assert invalid_sort.status_code == 422
 
 
 def test_checkout_only_consumes_selected_cart_products(shopping_api):
@@ -172,7 +217,9 @@ def test_checkout_only_consumes_selected_cart_products(shopping_api):
         "selected_product_ids": [product_id],
     })
     assert checkout.status_code == 201, checkout.text
-    assert checkout.json()["total_minor"] == 250000
+    assert checkout.json()["subtotal_minor"] == 250000
+    assert checkout.json()["shipping_minor"] == 30000
+    assert checkout.json()["total_minor"] == 280000
 
     remaining = client.get("/api/v1/shopping/cart", params={
         "cart_id": cart["cart_id"], "guest_token": cart["guest_token"],

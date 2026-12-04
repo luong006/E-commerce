@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   addShoppingCartItem,
@@ -160,7 +161,6 @@ export function ShoppingStoreProvider({ children }: { children: ReactNode }) {
         cart_id: active.cartId,
         guest_token: active.guestToken,
         shipping_address: address,
-        shipping_minor: shippingMinor,
         payment_method: paymentMethod,
         ...(selectedProductIds?.length ? { selected_product_ids: selectedProductIds } : {}),
       });
@@ -256,7 +256,7 @@ function ShoppingCartDrawer() {
             <div className="shopping-cart-lines">
               {lines.map(({ product, quantity }) => (
                 <article className="shopping-cart-line" key={product.id}>
-                  <img src={product.images[0]?.url ?? "/images/collection-accessories.png"} alt={product.images[0]?.alt ?? product.title} />
+                  <Image src={product.images[0]?.url ?? "/images/collection-accessories.png"} alt={product.images[0]?.alt ?? product.title} width={82} height={82} sizes="82px" unoptimized />
                   <div className="shopping-cart-line-copy"><strong>{product.title}</strong><span>{formatPrice(product.price_minor)}</span><small>{product.condition_code.replaceAll("_", " ")}</small>
                     <div className="shopping-quantity"><button type="button" onClick={() => void updateQuantity(product.id, quantity - 1)} aria-label="Giảm số lượng">−</button><span>{quantity}</span><button type="button" onClick={() => void updateQuantity(product.id, quantity + 1)} aria-label="Tăng số lượng">+</button><button type="button" className="shopping-remove" onClick={() => void removeProduct(product.id)}>Xóa</button></div>
                   </div>

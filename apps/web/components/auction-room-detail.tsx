@@ -54,6 +54,7 @@ export function AuctionRoomDetail({ roomId }: { roomId: string }) {
   const countdownSeconds = Math.ceil(countdownMs / 1000);
   const calloutDueMs = activeLot?.callout_due_at ? Math.max(0, new Date(activeLot.callout_due_at).getTime() - (clock ?? 0)) : 0;
   const calloutSeconds = Math.ceil(calloutDueMs / 1000);
+  const activeBidCallouts = activeLot?.callouts?.filter((callout) => callout.bid_id === activeLot.current_bid_id) ?? [];
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 250);
@@ -164,7 +165,7 @@ export function AuctionRoomDetail({ roomId }: { roomId: string }) {
           <h1>{room.title}</h1>
           <p>{room.description ?? "Các món được đấu giá lần lượt; cọc vào phòng được hoàn khi phòng đóng."}</p>
           <div className="auction-room-detail-facts">
-            <span>Cọc phòng <strong>{formatVnd(room.entry_deposit_minor)}</strong></span>
+            <span>Cọc phòng <strong>{formatVnd(room.entry_deposit_minor)}{room.entry_deposit_rate_bps ? ` · ${room.entry_deposit_rate_bps / 100}% tổng giá khởi điểm` : ""}</strong></span>
             <span>Đồng hồ <strong>{room.countdown_seconds}s / món</strong></span>
             <span>Call giá <strong>mỗi {room.callout_interval_seconds}s</strong></span>
             <span>Trạng thái <strong>{room.status}</strong></span>
@@ -185,7 +186,7 @@ export function AuctionRoomDetail({ roomId }: { roomId: string }) {
                 <div><strong>{String(activeLot.callout_count).padStart(2, "0")}/03</strong><span>LẦN GỌI</span></div>
                 <div><strong>{activeLot.current_bid_minor ? formatVnd(activeLot.current_bid_minor) : formatVnd(activeLot.minimum_bid_minor)}</strong><span>GIÁ CAO NHẤT</span></div>
               </div>
-              {activeLot.callout_count > 0 && activeLot.status === "bidding" ? <p className="auction-room-callout">{formatVnd(activeLot.current_bid_minor ?? activeLot.minimum_bid_minor)} lần thứ {activeLot.callout_count}</p> : null}
+              {activeBidCallouts.map((callout) => <p className="auction-room-callout" key={callout.sequence_number}>{formatVnd(callout.amount_minor)} lần thứ {callout.callout_count}</p>)}
               {serverEvent ? <p className="auction-room-event" role="status">{eventLabel(serverEvent)}</p> : null}
 
               {activeLot.status === "bidding" && currentParticipantState === "active" ? (

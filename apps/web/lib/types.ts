@@ -126,6 +126,8 @@ export interface CheckoutResponse {
   order_number: string;
   status: string;
   payment_status: string;
+  subtotal_minor: number;
+  shipping_minor: number;
   total_minor: number;
   currency_code: string;
   payment_attempt_id: string;
@@ -461,6 +463,15 @@ export interface RecommerceReview {
   created_at: string;
 }
 
+export interface ShoppingReviewListResponse {
+  average: number;
+  count: number;
+  filtered_count: number;
+  stars: number | null;
+  star_counts: Record<string, number>;
+  items: RecommerceReview[];
+}
+
 export interface RecommerceProduct {
   id: string;
   title: string;
@@ -480,6 +491,7 @@ export interface RecommerceProduct {
   images: RecommerceProductImage[];
   rating_average: number;
   review_count: number;
+  rating_counts?: Record<string, number>;
   reviews?: RecommerceReview[];
 }
 
@@ -495,6 +507,7 @@ export interface ShoppingProductListResponse {
   total: number;
   limit: number;
   offset: number;
+  sort?: "newest" | "price_asc" | "price_desc" | "rating";
 }
 
 export interface ShoppingCartLine {
@@ -513,6 +526,8 @@ export interface ShoppingCheckoutResponse {
   status: string;
   payment_status: string;
   payment_method: "cod" | "bank_transfer";
+  subtotal_minor: number;
+  shipping_minor: number;
   total_minor: number;
   currency_code: string;
   payment_attempt_id: string;
@@ -526,6 +541,7 @@ export interface AuctionRoomLot {
   description: string;
   condition_code: string;
   auction_session_id: string;
+  current_bid_id: string | null;
   current_bid_minor: number | null;
   minimum_bid_minor: number;
   callout_count: number;
@@ -533,6 +549,13 @@ export interface AuctionRoomLot {
   ends_at: string | null;
   winner_user_id: string | null;
   product_deposit_minor: number | null;
+  callouts?: Array<{
+    sequence_number: number;
+    callout_count: number;
+    bid_id: string | null;
+    amount_minor: number;
+    occurred_at: string;
+  }>;
 }
 
 export interface AuctionRoom {
@@ -541,6 +564,7 @@ export interface AuctionRoom {
   description: string | null;
   status: string;
   entry_deposit_minor: number;
+  entry_deposit_rate_bps?: number;
   countdown_seconds: number;
   callout_interval_seconds: number;
   current_position: number;

@@ -13,8 +13,19 @@ from app.db.models.blindbox import (
     ShopInventory,
 )
 from app.db.models.identity import SellerProfile
-from app.db.models.marketplace import RecommerceProduct, RecommerceProductImage
-from scripts.seed_demo import CATALOG_DATA, seed_auctions, seed_blindboxes, seed_shopping_products
+from app.db.models.marketplace import (
+    AuctionRoom,
+    AuctionRoomLot,
+    RecommerceProduct,
+    RecommerceProductImage,
+)
+from scripts.seed_demo import (
+    CATALOG_DATA,
+    seed_auction_rooms,
+    seed_auctions,
+    seed_blindboxes,
+    seed_shopping_products,
+)
 
 
 @pytest.fixture()
@@ -30,20 +41,24 @@ def test_seed_demo_is_idempotent(db):
     first_blindbox_changes = seed_blindboxes(db)
     first_auction_changes = seed_auctions(db)
     first_shopping_changes = seed_shopping_products(db)
+    first_room_changes = seed_auction_rooms(db)
     db.commit()
 
     assert first_blindbox_changes >= 200
     assert first_auction_changes >= 20
-    assert first_shopping_changes == 20
+    assert first_shopping_changes == 122
+    assert first_room_changes == 1
 
     second_blindbox_changes = seed_blindboxes(db)
     second_auction_changes = seed_auctions(db)
     second_shopping_changes = seed_shopping_products(db)
+    second_room_changes = seed_auction_rooms(db)
     db.commit()
 
     assert second_blindbox_changes == 0
     assert second_auction_changes == 0
     assert second_shopping_changes == 0
+    assert second_room_changes == 0
 
     active_categories = db.execute(select(Category).where(Category.is_active.is_(True))).scalars().all()
     assert len(active_categories) == 10
@@ -73,6 +88,14 @@ def test_seed_demo_is_idempotent(db):
 
     assert len(db.execute(select(AuctionListing)).scalars().all()) == 10
     assert len(db.execute(select(AuctionSession)).scalars().all()) == 10
+
+    rooms = db.execute(select(AuctionRoom)).scalars().all()
+    assert len(rooms) == 1
+    assert rooms[0].status == "scheduled"
+    assert rooms[0].countdown_seconds == 15
+    assert rooms[0].callout_interval_seconds == 5
+    assert rooms[0].entry_deposit_rate_bps == 500
+    assert len(db.execute(select(AuctionRoomLot)).scalars().all()) == 4
 
 
 def test_seed_creates_active_seller_profile(db):
@@ -147,8 +170,15 @@ def test_seed_shopping_products(db):
         for key in ("condition_grade", "sanitization", "upcycled_ratio", "card_set"):
             assert key in disclosure and disclosure[key]
 
-    # Assert that 10 Recommerce products and images are created
+    # Assert 30 products across the shopping categories with three gallery images each.
     recommerce_products = db.execute(select(RecommerceProduct)).scalars().all()
     recommerce_images = db.execute(select(RecommerceProductImage)).scalars().all()
-    assert len(recommerce_products) == 10
-    assert len(recommerce_images) == 10
+    assert len(recommerce_products) == 30
+    assert len(recommerce_images) == 90
+    assert len({product.seller_profile_id for product in recommerce_products}) == 3
+    products_by_category = {}
+    for product in recommerce_products:
+        products_by_category[product.category_id] = products_by_category.get(product.category_id, 0) + 1
+        gallery = db.execute(select(RecommerceProductImage).where(RecommerceProductImage.product_id == product.id)).scalars().all()
+        assert len(gallery) == 3
+    assert set(products_by_category.values()) == {3}

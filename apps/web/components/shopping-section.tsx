@@ -26,6 +26,8 @@ export function ShoppingSection() {
   const { count, addProduct } = useShoppingStore();
   const [categories, setCategories] = useState<ShoppingCategory[]>([]);
   const [products, setProducts] = useState<RecommerceProduct[]>([]);
+  const [popularProducts, setPopularProducts] = useState<RecommerceProduct[]>([]);
+  const [newestProducts, setNewestProducts] = useState<RecommerceProduct[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [minimum, setMinimum] = useState("");
@@ -34,18 +36,25 @@ export function ShoppingSection() {
   const [error, setError] = useState<string | null>(null);
 
   const selectedLabel = useMemo(() => categories.find((item) => item.slug === category)?.name, [categories, category]);
-  const firstProductRail = products.slice(0, 6);
-  const secondProductRail = products.slice(6, 12);
-
-  async function loadCatalog(filters?: { category?: string; search?: string; min_price?: number; max_price?: number }) {
+  const hasRatedProducts = popularProducts.some((product) => product.review_count > 0);
+  async function loadCatalog(filters?: { category?: string; search?: string; min_price?: number; max_price?: number }, includeRails = false) {
     setLoading(true);
     try {
-      const [categoryResult, productResult] = await Promise.all([
+      const requests = [
         listShoppingCategories(),
-        listShoppingProducts({ ...filters, limit: 100, offset: 0 }),
-      ]);
+        listShoppingProducts({ ...filters, sort: "newest", limit: 100, offset: 0 }),
+      ] as const;
+      const [categoryResult, productResult] = await Promise.all(requests);
       setCategories(categoryResult.items);
       setProducts(productResult.items);
+      if (includeRails) {
+        const [ratingResult, latestResult] = await Promise.all([
+          listShoppingProducts({ sort: "rating", limit: 6, offset: 0 }),
+          listShoppingProducts({ sort: "newest", limit: 6, offset: 0 }),
+        ]);
+        setPopularProducts(ratingResult.items);
+        setNewestProducts(latestResult.items);
+      }
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không tải được catalog Mua sắm.");
@@ -55,7 +64,7 @@ export function ShoppingSection() {
   }
 
   useEffect(() => {
-    queueMicrotask(() => { void loadCatalog(); });
+    queueMicrotask(() => { void loadCatalog(undefined, true); });
   }, []);
 
   function submitFilters(event: FormEvent<HTMLFormElement>) {
@@ -72,6 +81,7 @@ export function ShoppingSection() {
   function chooseCategory(slug: string) {
     setCategory(slug);
     void loadCatalog({ category: slug || undefined, search: query.trim() || undefined });
+    document.getElementById("shopping-products")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   return (
@@ -85,7 +95,7 @@ export function ShoppingSection() {
             <a className="h2h-btn h2h-btn-obsidian" href="#shopping-products">Khám phá sản phẩm</a>
           </div>
           <div className="shopping-campaign-visual" aria-label="Bộ sưu tập đồ tái sử dụng Hype2Hand">
-            <Image src="/images/hero-editorial.png" alt="Vật phẩm được tuyển chọn tại Hype2Hand" fill priority sizes="(max-width: 760px) 100vw, 52vw" />
+            <Image src="/images/cat-fashion.jpg" alt="Thời trang đã qua sử dụng được tuyển chọn" fill priority sizes="(max-width: 760px) 100vw, 52vw" />
             <span className="shopping-campaign-seal">H2H<br />RE-LOVED</span>
             <div className="shopping-campaign-caption"><span>SECOND LIFE EDITION</span><strong>Chọn món đáng giữ lại</strong></div>
           </div>
@@ -125,18 +135,25 @@ export function ShoppingSection() {
         </div>
       </section>
 
-      {firstProductRail.length > 0 ? <ShoppingProductRail title="Hàng mới lên kệ" eyebrow="JUST ARRIVED · RE-LOVED FINDS" products={firstProductRail} onAdd={addProduct} /> : null}
+      {newestProducts.length > 0 ? <ShoppingProductRail title="Mới lên kệ" eyebrow="JUST ARRIVED · RE-LOVED FINDS" products={newestProducts} onAdd={addProduct} /> : null}
 
       <section className="shopping-curated-band h2h-container">
         <div className="shopping-curated-image"><Image src="/images/cat-leather-denim.jpg" alt="Chất liệu được tái sử dụng thành sản phẩm mới" fill sizes="(max-width: 760px) 100vw, 40vw" /></div>
         <div><span className="h2h-eyebrow">H2H RE-LOVED EDIT</span><h2>Tìm đồ có câu chuyện,<br />chọn vòng đời tiếp theo.</h2><p>Mỗi sản phẩm cần có tình trạng, khuyết điểm và phụ kiện đi kèm được mô tả rõ ràng.</p><a href="#shopping-products" className="shopping-inline-link">Xem các món đang có <span aria-hidden="true">→</span></a></div>
       </section>
 
-      {secondProductRail.length > 0 ? <ShoppingProductRail title="Gợi ý thêm cho bạn" eyebrow="MORE TO DISCOVER" products={secondProductRail} onAdd={addProduct} /> : null}
+      <section className="shopping-trust-strip h2h-container" aria-label="Thông tin mua sắm Hype2Hand">
+        <Link href="/shopping"><strong>H2H RE-LOVED</strong><span>Gian hàng đồ cũ tuyển chọn</span></Link>
+        <div><b>Đã qua sử dụng</b><span>Tình trạng và khuyết điểm công khai</span></div>
+        <div><b>Tái sử dụng</b><span>Vật phẩm tìm vòng đời tiếp theo</span></div>
+        <div><b>Thanh toán rõ ràng</b><span>COD thu khi giao · chuyển khoản demo</span></div>
+      </section>
+
+      {popularProducts.length > 0 ? <ShoppingProductRail title={hasRatedProducts ? "Được đánh giá cao" : "Khám phá thêm"} eyebrow={hasRatedProducts ? "RATING SORT · VERIFIED REVIEWS" : "MORE RE-LOVED FINDS"} products={popularProducts} onAdd={addProduct} /> : null}
 
       <section id="shopping-products" className="shopping-products-section">
         <div className="h2h-container">
-          <div className="shopping-section-heading shopping-product-heading"><div><span className="h2h-eyebrow">FOUND, RESTORED, RE-LOVED</span><h2>{selectedLabel ?? "Khám phá sản phẩm"}</h2></div><span>{loading ? "Đang tải" : `${products.length} sản phẩm`}</span></div>
+          <div className="shopping-section-heading shopping-product-heading shopping-recommend-heading"><div><span className="h2h-eyebrow">FOUND, RESTORED, RE-LOVED</span><h2>{selectedLabel ?? "Gợi ý hôm nay"}</h2></div><span>{loading ? "Đang tải" : `${products.length} sản phẩm`}</span></div>
           <form className="shopping-filter-bar" onSubmit={submitFilters}>
             <label className="shopping-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm quần áo, đồ chơi, phụ kiện..." /></label>
             <label><span>Giá từ</span><input inputMode="numeric" value={minimum} onChange={(event) => setMinimum(event.target.value)} placeholder="0" /></label>
@@ -176,10 +193,10 @@ function ShoppingRailCard({ product, onAdd }: { product: RecommerceProduct; onAd
   return (
     <article className="shopping-rail-card">
       <Link href={`/shopping/${product.id}`} className="shopping-rail-image">
-        <img src={image?.url ?? "/images/collection-accessories.png"} alt={image?.alt ?? product.title} loading="lazy" />
+        <Image src={image?.url ?? "/images/collection-accessories.png"} alt={image?.alt ?? product.title} fill sizes="(max-width: 760px) 43vw, 18vw" unoptimized />
         <span>{product.condition_code.replaceAll("_", " ")}</span>
       </Link>
-      <div className="shopping-rail-copy"><small>{product.category_name ?? "Re-loved"}</small><Link href={`/shopping/${product.id}`}><strong>{product.title}</strong></Link><b>{formatVnd(product.price_minor)}</b><button type="button" onClick={onAdd}>Thêm vào giỏ</button></div>
+      <div className="shopping-rail-copy"><small>{product.category_name ?? "Re-loved"}</small><Link href={`/shopping/${product.id}`}><strong>{product.title}</strong></Link><span className="shopping-rail-rating"><b aria-label={`${product.rating_average.toFixed(1)} trên 5 sao`}>★ {product.rating_average.toFixed(1)}</b><small>{product.review_count ? `${product.review_count} đánh giá` : "Chưa có đánh giá"}</small></span><b>{formatVnd(product.price_minor)}</b><button type="button" onClick={onAdd}>Thêm vào giỏ</button></div>
     </article>
   );
 }
@@ -188,7 +205,7 @@ function ShoppingProductCard({ product, onAdd }: { product: RecommerceProduct; o
   const image = product.images[0];
   return <article className="shopping-product-card">
     <Link href={`/shopping/${product.id}`} className="shopping-product-image">
-      <img src={image?.url ?? "/images/collection-accessories.png"} alt={image?.alt ?? product.title} loading="lazy" />
+      <Image src={image?.url ?? "/images/collection-accessories.png"} alt={image?.alt ?? product.title} fill sizes="(max-width: 760px) 50vw, 20vw" unoptimized />
       <span className="shopping-condition-tag">{product.condition_code.replaceAll("_", " ")}</span>
     </Link>
     <div className="shopping-product-card-copy">

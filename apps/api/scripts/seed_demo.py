@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import app.db.models  # noqa: F401
-from app.db.models.auction import AuctionListing, AuctionSession
+from app.db.models.auction import AuctionListing, AuctionSession, Bid
 from app.db.models.blindbox import (
     BlindboxProduct,
     BlindboxSku,
@@ -23,7 +23,12 @@ from app.db.models.blindbox import (
     ShopInventory,
 )
 from app.db.models.identity import SellerProfile, User
-from app.db.models.marketplace import RecommerceProduct, RecommerceProductImage
+from app.db.models.marketplace import (
+    AuctionRoom,
+    AuctionRoomLot,
+    RecommerceProduct,
+    RecommerceProductImage,
+)
 from app.db.session import get_engine
 
 
@@ -683,27 +688,71 @@ def seed_shopping_products(db: Session) -> int:
     if seller is None:
         return prerequisite_changes
 
+    shopping_sellers = [seller]
+    seller_specs = [
+        ("demo.denim.seller@example.test", "Denim Rework Studio", "Denim Rework Studio"),
+        ("demo.retro.seller@example.test", "Retro Finds Workshop", "Retro Finds Workshop"),
+    ]
+    for email, display_name, seller_name in seller_specs:
+        user = upsert_user(db, email, display_name)
+        profile = db.execute(select(SellerProfile).where(SellerProfile.user_id == user.id)).scalar_one_or_none()
+        if profile is None:
+            profile = SellerProfile(
+                user_id=user.id,
+                seller_name=seller_name,
+                onboarding_status="active",
+                contact_preferences="verified demo seller",
+            )
+            db.add(profile)
+            db.flush()
+            changed = 1
+        else:
+            changed = 0
+        shopping_sellers.append(profile)
+        prerequisite_changes += changed
+
     demo_products = [
-        ("trang-suc-tai-che", "Nhẫn bạc 925 tái chế thủ công", "nhan-bac-925-tai-che-demo", "Nhẫn bạc tuyển chọn, làm sạch siêu âm và giữ patina tự nhiên.", "used_good", "Xước dăm nhẹ mặt trong.", 320000, "/images/collection-accessories.png"),
-        ("do-choi-retro", "Mô hình đồ chơi retro tuyển chọn", "mo-hinh-do-choi-retro-demo", "Mô hình sưu tầm secondhand, vệ sinh từng chi tiết trước khi giao.", "used_good", "Thiếu hộp gốc; phụ kiện đủ theo mô tả.", 280000, "/images/collection-blindbox.png"),
-        ("thoi-trang-vintage", "Áo khoác streetwear vintage", "ao-khoac-streetwear-vintage-demo", "Áo khoác 2Hand đã giặt hấp, kiểm tra đường may và khóa kéo.", "used_good", "Bo tay có dấu hiệu sử dụng nhẹ.", 390000, "/images/collection-sneakers.png"),
-        ("tui-denim-da-tai-che", "Túi patchwork denim tái chế", "tui-patchwork-denim-demo", "Túi may ghép từ denim cũ tuyển chọn, mỗi chiếc có vân vải riêng.", "upcycled", "Màu wash không đồng nhất do vật liệu tái sử dụng.", 450000, "/images/collection-accessories.png"),
-        ("dong-ho-kinh-mat", "Đồng hồ cổ điển đã kiểm tra", "dong-ho-co-dien-demo", "Đồng hồ vintage được kiểm tra vận hành cơ bản trước khi đăng bán.", "used_good", "Dây có vết xước nhỏ; sai số tùy tình trạng máy.", 720000, "/images/auction-camera.png"),
-        ("cong-nghe-retro", "Máy chơi game cầm tay retro", "may-game-cam-tay-retro-demo", "Máy cầm tay đã test màn hình, phím và cổng sạc.", "used_good", "Vỏ trầy nhẹ ở cạnh; không kèm hộp.", 1250000, "/images/auction-handheld.png"),
-        ("gom-su-decor", "Bình gốm decor tuyển chọn", "binh-gom-decor-demo", "Bình gốm secondhand đã vệ sinh, phù hợp trưng bày hoặc cắm hoa khô.", "used_good", "Men có vết rạn tự nhiên; không nứt thân.", 260000, "/images/hero-editorial.png"),
-        ("sach-bang-dia-cu", "Tuyển tập sách và album cũ", "sach-album-cu-demo", "Ấn phẩm cũ được tuyển chọn và bảo quản khô thoáng.", "used_good", "Bìa có dấu thời gian, ruột còn nguyên.", 145000, "/images/journal-1.png"),
-        ("phu-kien-thu-cung-xanh", "Phụ kiện thú cưng từ vải tái chế", "phu-kien-thu-cung-tai-che-demo", "Phụ kiện may từ vải tái sinh, đã giặt sạch trước khi đóng gói.", "upcycled", "Màu vải có thể lệch nhẹ so với ảnh.", 110000, "/images/blindbox-spring.png"),
-        ("ky-vat-qua-tai-sinh", "Máy ảnh film compact vintage", "may-anh-film-vintage-demo", "Máy ảnh film compact đã kiểm tra cò và khoang pin.", "used_good", "Chưa bao gồm film; ngoại hình có dấu sử dụng.", 980000, "/images/auction-camera.png"),
+        ("thoi-trang-vintage", "Áo khoác denim thập niên 90", "ao-khoac-denim-90s-demo", "Áo denim secondhand đã kiểm tra đường may, khóa kéo và làm sạch trước khi đăng bán.", "used_good", "Phai màu nhẹ ở cổ tay, không rách.", 390000, "/images/cat-fashion.jpg"),
+        ("thoi-trang-vintage", "Sneaker canvas phối màu cũ", "sneaker-canvas-phoi-mau-demo", "Sneaker canvas đã qua sử dụng, vệ sinh đế và kiểm tra keo trước khi đăng bán.", "used_good", "Đế mòn nhẹ ở gót; không bong keo.", 520000, "/images/collection-sneakers.png"),
+        ("thoi-trang-vintage", "Sơ mi flannel vintage", "so-mi-flannel-vintage-demo", "Sơ mi flannel 2Hand tuyển chọn, giặt sạch và kiểm tra cúc áo.", "used_good", "Một cúc dự phòng không đi kèm.", 245000, "/images/cat-fashion.jpg"),
+        ("tui-denim-da-tai-che", "Túi patchwork denim tái sinh", "tui-patchwork-denim-demo", "Túi may ghép từ denim cũ tuyển chọn, mỗi chiếc có vân vải riêng.", "upcycled", "Màu wash không đồng nhất do vật liệu tái sử dụng.", 450000, "/images/cat-leather-denim.jpg"),
+        ("tui-denim-da-tai-che", "Tote canvas tái sử dụng", "tote-canvas-tai-su-dung-demo", "Tote canvas từ vải tồn kho, đường may được gia cố tại xưởng.", "upcycled", "Có sai khác nhỏ về sắc độ giữa các mảng vải.", 195000, "/images/cat-leather-denim.jpg"),
+        ("tui-denim-da-tai-che", "Ví gập da tái chế", "vi-gap-da-tai-che-demo", "Ví gập ghép từ da vụn, lau dưỡng và kiểm tra đường chỉ.", "upcycled", "Bề mặt có vân và dấu sử dụng tự nhiên.", 280000, "/images/collection-accessories.png"),
+        ("do-choi-retro", "Mô hình xe sắt die-cast", "mo-hinh-xe-diecast-demo", "Mô hình sưu tầm secondhand, vệ sinh từng chi tiết trước khi giao.", "used_good", "Thiếu hộp gốc; phụ kiện đủ theo mô tả.", 280000, "/images/cat-toys.jpg"),
+        ("do-choi-retro", "Robot biến hình đời cũ", "robot-bien-hinh-doi-cu-demo", "Robot đồ chơi đã qua sử dụng, kiểm tra khớp và phụ kiện.", "used_good", "Trầy nhỏ ở lưng, một phụ kiện thay thế tương thích.", 340000, "/images/collection-blindbox.png"),
+        ("do-choi-retro", "Bộ xếp hình gỗ đã qua sử dụng", "bo-xep-hinh-go-cu-demo", "Bộ xếp hình gỗ cũ được kiểm đếm chi tiết và làm sạch.", "used_good", "Hộp giấy cũ; đủ chi tiết theo danh sách.", 165000, "/images/cat-toys.jpg"),
+        ("trang-suc-tai-che", "Nhẫn bạc 925 tái chế thủ công", "nhan-bac-925-tai-che-demo", "Nhẫn bạc tuyển chọn, làm sạch siêu âm và giữ patina tự nhiên.", "used_good", "Xước dăm nhẹ mặt trong.", 320000, "/images/cat-jewelry.jpg"),
+        ("trang-suc-tai-che", "Khuyên tai thủy tinh biển", "khuyen-tai-thuy-tinh-bien-demo", "Khuyên tai làm từ thủy tinh biển mài nhẵn, ghép thủ công.", "upcycled", "Mỗi cặp có sắc độ thủy tinh khác nhau.", 225000, "/images/cat-jewelry.jpg"),
+        ("trang-suc-tai-che", "Vòng tay xích xe đạp tái sinh", "vong-tay-xich-xe-dap-demo", "Mắt xích xe đạp cũ được làm sạch và hoàn thiện thành vòng tay.", "upcycled", "Có dấu xước nhỏ giữ lại từ vật liệu gốc.", 185000, "/images/collection-accessories.png"),
+        ("cong-nghe-retro", "Máy nghe nhạc MP3 đời cũ", "may-nghe-nhac-mp3-cu-demo", "Thiết bị cầm tay đã test màn hình, phím và cổng sạc.", "used_good", "Vỏ trầy nhẹ; không kèm tai nghe.", 1250000, "/images/cat-tech.jpg"),
+        ("cong-nghe-retro", "Máy ảnh compact film", "may-anh-compact-film-demo", "Máy ảnh film compact đã kiểm tra cò và khoang pin.", "used_good", "Chưa bao gồm film; ngoại hình có dấu sử dụng.", 980000, "/images/auction-camera.png"),
+        ("cong-nghe-retro", "Tay cầm game retro", "tay-cam-game-retro-demo", "Tay cầm cổng cổ được test phím và dây kết nối.", "used_good", "Dây có vết gập cũ, chức năng đã kiểm tra.", 420000, "/images/cat-tech.jpg"),
+        ("dong-ho-kinh-mat", "Đồng hồ cổ điển đã kiểm tra", "dong-ho-co-dien-demo", "Đồng hồ vintage được kiểm tra vận hành cơ bản trước khi đăng bán.", "used_good", "Dây có vết xước nhỏ; sai số tùy tình trạng máy.", 720000, "/images/cat-watches.jpg"),
+        ("dong-ho-kinh-mat", "Kính gọng kim loại vintage", "kinh-gong-kim-loai-vintage-demo", "Gọng kính cũ được kiểm tra bản lề và làm sạch.", "used_good", "Không kèm tròng kính theo toa.", 360000, "/images/cat-watches.jpg"),
+        ("dong-ho-kinh-mat", "Đồng hồ điện tử retro", "dong-ho-dien-tu-retro-demo", "Đồng hồ điện tử đời cũ đã thay pin kiểm tra.", "used_good", "Dây đeo có vết xước; chống nước chưa xác minh.", 590000, "/images/cat-watches.jpg"),
+        ("gom-su-decor", "Bình gốm decor tuyển chọn", "binh-gom-decor-demo", "Bình gốm secondhand đã vệ sinh, phù hợp trưng bày hoặc cắm hoa khô.", "used_good", "Men có vết rạn tự nhiên; không nứt thân.", 260000, "/images/cat-ceramics.jpg"),
+        ("gom-su-decor", "Đèn bàn từ gỗ tái sử dụng", "den-ban-go-tai-su-dung-demo", "Đèn bàn làm từ gỗ thu hồi, dây điện đã được kiểm tra.", "upcycled", "Vân gỗ và sắc độ không đồng nhất.", 610000, "/images/hero-editorial.png"),
+        ("gom-su-decor", "Khay gỗ pallet thủ công", "khay-go-pallet-demo", "Khay nhỏ từ gỗ pallet đã chà nhẵn và phủ dầu bảo vệ.", "upcycled", "Có nút gỗ và vân tự nhiên trên bề mặt.", 175000, "/images/cat-ceramics.jpg"),
+        ("sach-bang-dia-cu", "Tuyển tập sách và album cũ", "sach-album-cu-demo", "Ấn phẩm cũ được tuyển chọn và bảo quản khô thoáng.", "used_good", "Bìa có dấu thời gian, ruột còn nguyên.", 145000, "/images/cat-books.jpg"),
+        ("sach-bang-dia-cu", "Đĩa than tuyển chọn", "dia-than-tuyen-chon-demo", "Đĩa than cũ được kiểm tra tình trạng mặt đĩa và lưu trong bìa bảo vệ.", "used_good", "Bìa giấy sờn cạnh; mặt đĩa có xước hairline.", 330000, "/images/cat-books.jpg"),
+        ("sach-bang-dia-cu", "Máy cassette mini đã kiểm tra", "may-cassette-mini-demo", "Máy cassette vintage đã test phát/tua băng cơ bản.", "used_good", "Không kèm băng; âm lượng nút vặn hơi lỏng.", 680000, "/images/journal-1.png"),
+        ("phu-kien-thu-cung-xanh", "Phụ kiện thú cưng từ vải tái chế", "phu-kien-thu-cung-tai-che-demo", "Phụ kiện may từ vải tái sinh, đã giặt sạch trước khi đăng bán.", "upcycled", "Màu vải có thể lệch nhẹ so với ảnh.", 110000, "/images/cat-pets.jpg"),
+        ("phu-kien-thu-cung-xanh", "Ổ nằm thú cưng ghép vải", "o-nam-thu-cung-ghep-vai-demo", "Ổ nằm ghép từ vải tồn và ruột đệm tái sử dụng đã làm sạch.", "upcycled", "Vải ghép có họa tiết ngẫu nhiên.", 290000, "/images/cat-pets.jpg"),
+        ("phu-kien-thu-cung-xanh", "Dây dắt từ dây leo núi cũ", "day-dat-day-leo-nui-cu-demo", "Dây dắt tái sử dụng đã kiểm tra mối nối và khóa móc.", "upcycled", "Không dùng cho thú kéo mạnh; xem tải trọng mô tả.", 155000, "/images/cat-pets.jpg"),
+        ("ky-vat-qua-tai-sinh", "Máy ảnh film compact vintage", "may-anh-film-vintage-demo", "Máy ảnh film compact đã kiểm tra cò và khoang pin.", "used_good", "Chưa bao gồm film; ngoại hình có dấu sử dụng.", 980000, "/images/cat-keepsake.jpg"),
+        ("ky-vat-qua-tai-sinh", "Hộp nhạc gỗ cũ", "hop-nhac-go-cu-demo", "Hộp nhạc sưu tầm đã thử cơ cấu lên dây và giai điệu.", "used_good", "Lớp vecni xước nhẹ ở đáy.", 560000, "/images/cat-keepsake.jpg"),
+        ("ky-vat-qua-tai-sinh", "Khung ảnh gỗ thu hồi", "khung-anh-go-thu-hoi-demo", "Khung ảnh làm từ gỗ thu hồi, chà nhẵn và giữ vân gỗ gốc.", "upcycled", "Kính mặt trước có một vết xước mảnh.", 210000, "/images/cat-keepsake.jpg"),
     ]
     changed = 0
     categories_by_slug = {str(item["slug"]): str(item["name"]) for item in CATALOG_DATA}
-    for category_slug, title, slug, description, condition, defects, price, image_url in demo_products:
+    for product_number, (category_slug, title, slug, description, condition, defects, price, image_url) in enumerate(demo_products, start=1):
         category_name = categories_by_slug[category_slug]
         category, _ = upsert_category(db, category_name, category_slug, is_active=True)
+        expected_seller_id = shopping_sellers[(product_number - 1) % len(shopping_sellers)].id
         product = db.execute(select(RecommerceProduct).where(RecommerceProduct.slug == slug)).scalar_one_or_none()
         if product is None:
             product = RecommerceProduct(
-                seller_profile_id=seller.id,
+                seller_profile_id=expected_seller_id,
                 category_id=category.id,
                 title=title,
                 slug=slug,
@@ -713,19 +762,90 @@ def seed_shopping_products(db: Session) -> int:
                 included_items="Xem chi tiết bộ sản phẩm trong mô tả.",
                 price_minor=price,
                 currency_code="VND",
-                stock_quantity=1,
+                stock_quantity=2 if product_number % 4 else 1,
                 reserved_quantity=0,
                 status="active",
                 published_at=datetime.now(timezone.utc),
             )
             db.add(product)
             db.flush()
-            db.add(RecommerceProductImage(product_id=product.id, image_url=image_url, alt_text=title, sort_order=0))
-            changed += 2
-        elif db.execute(select(RecommerceProductImage.id).where(RecommerceProductImage.product_id == product.id)).first() is None:
-            db.add(RecommerceProductImage(product_id=product.id, image_url=image_url, alt_text=title, sort_order=0))
+            changed += 1
+        elif product.seller_profile_id != expected_seller_id:
+            product.seller_profile_id = expected_seller_id
+            changed += 1
+        gallery_urls = [image_url, "/images/collection-accessories.png", "/images/hero-editorial.png"]
+        existing_orders = set(db.execute(
+            select(RecommerceProductImage.sort_order).where(RecommerceProductImage.product_id == product.id)
+        ).scalars().all())
+        for sort_order, gallery_url in enumerate(gallery_urls):
+            if sort_order in existing_orders:
+                continue
+            db.add(RecommerceProductImage(
+                product_id=product.id,
+                image_url=gallery_url,
+                alt_text=f"{title} · ảnh {sort_order + 1}",
+                sort_order=sort_order,
+            ))
             changed += 1
     return prerequisite_changes + changed
+
+
+DEMO_ROOM_TITLE = "Phòng đấu giá demo · Đồ sưu tầm tuyển chọn"
+
+
+def seed_auction_rooms(db: Session) -> int:
+    """Create one sequential demo room with 4 lots, using approved sessions that
+    are not already part of another room. Idempotent by room title."""
+    existing = db.execute(
+        select(AuctionRoom).where(AuctionRoom.title == DEMO_ROOM_TITLE)
+    ).scalar_one_or_none()
+    if existing is not None:
+        return 0
+
+    sessions = db.execute(
+        select(AuctionSession)
+        .join(AuctionListing, AuctionListing.id == AuctionSession.listing_id)
+        .where(AuctionListing.moderation_status == "approved")
+        .where(~AuctionSession.id.in_(select(AuctionRoomLot.auction_session_id)))
+        .where(~AuctionSession.id.in_(select(Bid.auction_session_id)))
+        .order_by(AuctionSession.starts_at)
+        .limit(4)
+    ).scalars().all()
+    if len(sessions) < 3:
+        return 0
+
+    now = datetime.now(timezone.utc)
+    rate_bps = 500
+    reference_value_minor = sum(session.starting_bid_minor for session in sessions)
+    room = AuctionRoom(
+        title=DEMO_ROOM_TITLE,
+        description=(
+            "Bốn lô đồ sưu tầm được đấu lần lượt. Người tham gia cọc vào phòng, "
+            "cọc được hoàn sau khi phòng kết thúc; người thắng mỗi lô cọc sản phẩm "
+            "trước khi phòng mở lô tiếp theo."
+        ),
+        status="scheduled",
+        entry_deposit_minor=max(1, (reference_value_minor * rate_bps + 9999) // 10000),
+        entry_deposit_rate_bps=rate_bps,
+        lot_deposit_rate_bps=1000,
+        countdown_seconds=15,
+        callout_interval_seconds=5,
+        current_position=0,
+        starts_at=now - timedelta(minutes=1),
+    )
+    db.add(room)
+    db.flush()
+    for position, session in enumerate(sessions, start=1):
+        db.add(AuctionRoomLot(
+            room_id=room.id,
+            auction_session_id=session.id,
+            position=position,
+            status="queued",
+        ))
+        session.status = "scheduled"
+        session.starts_at = room.starts_at
+        session.ends_at = room.starts_at + timedelta(seconds=room.countdown_seconds)
+    return 1
 
 
 def main() -> None:
@@ -734,8 +854,9 @@ def main() -> None:
         blindbox_count = seed_blindboxes(db)
         auction_count = seed_auctions(db)
         shopping_count = seed_shopping_products(db)
+        room_count = seed_auction_rooms(db)
         db.commit()
-    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}, shopping_changes={shopping_count}")
+    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}, shopping_changes={shopping_count}, room_changes={room_count}")
 
 
 if __name__ == "__main__":

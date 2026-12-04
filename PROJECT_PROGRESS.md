@@ -321,3 +321,45 @@ Owner asked for a detailed comparison against all nine images in `docs/reference
 - Frontend `npm run lint` and `npm run build`: PASS; route `/shopping/cart` is generated. Five `<img>` optimization warnings remain on remote/runtime product images.
 - Browser QA with local mocked API data: landing rendered 10 categories, 10 cards across product rails and 10 discovery cards; no horizontal overflow at 1440px or 390px. Product detail review filtering reduced the visible list to the selected rating; mobile detail had no horizontal overflow. Cart showed two seller-cart lines, selection updated total to 214,000 + 30,000 VND, shared guest checkout showed the same selected subtotal, and mobile cart/checkout had no horizontal overflow. No order was submitted.
 - Live production `/shopping` still cannot load categories/products because Render CORS rejects the Vercel origin. Fix the Render `CORS_ORIGINS` setting and verify product seed before claiming this design/data is live. No production config, migration, seed or order was changed during this pass.
+
+## Live-vs-Local Verification - 2026-12-05
+
+This checkpoint compares the working tree against the deployed Vercel/Render product and records one local correctness fix.
+
+### Local code
+
+- Backend regression: **30/30 tests pass**; frontend `npm run lint` and `npm run build` pass with all expected routes.
+- **Fixed auction countdown conflict:** seeded `AuctionSession` rows carry `anti_sniping_window_seconds=60` / `anti_sniping_extension_seconds=120`. `place_bid()` applied that extension after resetting a room lot's countdown, so a higher bid in a room could extend the lot to roughly two minutes instead of the required 10-15 seconds. The extension now applies only to standalone sessions (`room is None`); room lots rely on the room countdown + 5s callout cycle. Added a regression assertion in `test_auction_mvp.py` that fails without the guard.
+- Uncommitted work still includes the callout-history migration (`b72d4b8c91e0`), entry-deposit-rate migration (`c9a41e7d2b63`), `core/shipping.py`, expanded shopping seed, selected-cart checkout, and the shared checkout UI.
+
+### Live product (checked 2026-12-05)
+
+- `GET /api/v1/shopping/categories` -> **500**.
+- `GET /api/v1/shopping/products` -> **500**.
+- `GET /api/v1/auctions/rooms` -> **500**.
+- `GET /api/v1/blindboxes` -> **200**, but returns only the two legacy products (`Midnight Collection Blindbox`, `Spring Garden Blindbox`).
+- `GET /api/v1/auctions` -> **200**, returning the old demo sessions.
+- CORS for `https://ecommerce-seven-tau-47.vercel.app` is now present on 200 responses (`access-control-allow-origin` header observed). The earlier "CORS rejects the Vercel origin" note is superseded by the missing-schema finding.
+- Live `/shopping` renders the new campaign/category/filter shell but shows "Đang cập nhật catalog" and no products. Live `/blindbox` renders the new filter UI but quick-category counts are 0 because only the legacy catalog exists. Live `/auctions` renders the room section shell but rooms cannot load.
+
+### Root cause and next gate
+
+- The deployed frontend and API routes are recent enough to expose the new features, but the Render PostgreSQL database has not applied the re-commerce/auction-room migrations (`c43ef407ab24`, `8e02a0f26b7b`) or the local head migrations, and the 100-item Blindbox + shopping catalog has not been seeded. Route presence (500 rather than 404) points to schema/data, not missing code.
+- Required, in order: (1) owner reviews and commits/pushes the working tree; (2) confirm the Render deploy hash; (3) with explicit owner approval, run `alembic upgrade head` against the intended Render database; (4) run the idempotent demo seed; (5) re-check the five API endpoints above and the live `/shopping`, `/blindbox`, `/auctions` pages. Do not run migrations or seeds against production without that approval.
+
+### Completion Pass - 2026-12-05
+
+- Restored the `H2H RE-LOVED EDIT` curated band on `/shopping`. The working tree had replaced it with the trust strip; both now appear in the reference order (campaign → shortcuts → categories → newest rail → curated band → trust strip → rated rail → product discovery).
+- Added `seed_auction_rooms()` in `apps/api/scripts/seed_demo.py`: one idempotent demo room ("Phòng đấu giá demo · Đồ sưu tầm tuyển chọn") with **4 sequential lots**, a 5% value-based entry deposit (156,000 VND on the current seed), a 15s countdown, and 5s callouts. `main()` and `test_seed_demo.py` were updated; the seed skips approved sessions that already have bids or belong to another room.
+- Verified end-to-end on a disposable SQLite database: `alembic upgrade head` applied all six migrations; `alembic check` reports **no schema drift**; the seed produced **100 Blindbox products/SKUs, 10 auction listings/sessions, 1 room with 4 lots, 30 re-commerce products and 90 images**.
+- Backend regression: **30/30 tests pass**. Frontend `npm run lint` and `npm run build` pass.
+- Production is still pending the same migration/seed/scheduler gate described above; the live 500s will remain until that runs.
+
+### Auction Room Completion - 2026-12-05
+
+- **Rooms now progress without browser `/tick` calls or a scheduler.** `GET /api/v1/auctions/rooms/{room_id}` runs the shared room processor before returning state. This is a read-through safety net for single-instance/demo deployments where `AUCTION_SCHEDULER_ENABLED` is off; the background scheduler remains the primary driver when enabled. Verified on a disposable SQLite DB: after entry-deposit confirmation the room starts at position 1, emits callouts 1/2/3, closes a no-bid lot, and advances to position 2.
+- **Fixed an entry-deposit visibility bug.** The session factory sets `autoflush=False`, so marking a participant `active` was not visible to `_advance_room_if_entry_ready`'s participant count in the same transaction. The room therefore started on the next read instead of at confirmation. Added an explicit `db.flush()`; regression now asserts the room is `live` at position 1 immediately after `entry-deposit/confirm`.
+- **Fixed duplicate callout sequence numbers.** When a delayed read caught up on two or more overdue callouts, the loop re-queried `MAX(sequence_number)` without flushing the pending rows, so both inserts used the same number and violated the unique constraint. The counter now increments locally across the loop. The test fixture now uses `autoflush=False`, matching production.
+- **Room lots no longer appear twice.** `GET /api/v1/auctions` excludes sessions attached to an `AuctionRoomLot`, so the four seeded room lots appear only inside the room instead of also appearing as ended standalone lots on `/auctions`. Regression covers the exclusion.
+- Verified end-to-end on a fresh disposable SQLite DB (`alembic upgrade head` + `seed_demo.py`): 100 Blindbox products/SKUs, 10 standalone auction sessions, 1 room with 4 lots, 30 re-commerce products and 90 images. `GET /api/v1/auctions/rooms` returns the room with a 156,000 VND entry deposit and 4 lots.
+- Added the production rollout runbook at `docs/deploy/RENDER_ROLLOUT.md` (migration, seed, verification, scheduler, rollback). It is prepared but **not executed**: production still needs owner approval and a database snapshot.

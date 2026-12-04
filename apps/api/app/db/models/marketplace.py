@@ -132,6 +132,7 @@ class AuctionRoom(UUIDPrimaryKey, Timestamped, Base):
     __tablename__ = "auction_rooms"
     __table_args__ = (
         CheckConstraint("entry_deposit_minor >= 0", name="entry_deposit_nonnegative"),
+        CheckConstraint("entry_deposit_rate_bps BETWEEN 1 AND 10000", name="entry_deposit_rate_valid"),
         CheckConstraint("callout_interval_seconds BETWEEN 3 AND 10", name="callout_interval_valid"),
         CheckConstraint("countdown_seconds BETWEEN 10 AND 15", name="countdown_valid"),
         Index("ix_auction_rooms_status_starts", "status", "starts_at"),
@@ -142,6 +143,7 @@ class AuctionRoom(UUIDPrimaryKey, Timestamped, Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="scheduled", server_default="scheduled")
     currency_code: Mapped[str] = mapped_column(String(3), nullable=False, default="VND", server_default="VND")
     entry_deposit_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    entry_deposit_rate_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=500, server_default="500")
     lot_deposit_rate_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=1000, server_default="1000")
     countdown_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=15, server_default="15")
     callout_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=5, server_default="5")
@@ -171,6 +173,24 @@ class AuctionRoomLot(UUIDPrimaryKey, Timestamped, Base):
     winning_bid_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bids.id", ondelete="SET NULL"))
     product_deposit_minor: Mapped[int | None] = mapped_column(BigInteger)
     sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuctionRoomCalloutEvent(UUIDPrimaryKey, Base):
+    __tablename__ = "auction_room_callout_events"
+    __table_args__ = (
+        UniqueConstraint("room_lot_id", "sequence_number", name="uq_auction_room_callout_sequence"),
+        CheckConstraint("sequence_number > 0", name="sequence_positive"),
+        CheckConstraint("callout_count BETWEEN 1 AND 3", name="callout_count_valid"),
+        CheckConstraint("amount_minor >= 0", name="amount_nonnegative"),
+        Index("ix_auction_room_callout_lot_created", "room_lot_id", "occurred_at"),
+    )
+
+    room_lot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("auction_room_lots.id", ondelete="CASCADE"), nullable=False)
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    callout_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    bid_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bids.id", ondelete="SET NULL"))
+    amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class AuctionRoomParticipant(UUIDPrimaryKey, Timestamped, Base):
