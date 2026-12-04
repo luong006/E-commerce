@@ -98,6 +98,33 @@ Use this sequence for each implementation slice. Do not start the next gate unti
 6. Provision Redis only if benchmark justifies it; set `REDIS_URL` as a secret and verify PostgreSQL remains authoritative.
 7. Record deployed commit, tested URLs and remaining blockers in this file before handoff.
 
+## Blindbox Expansion Plan - 2026-12-04
+
+Owner-requested scope, staged so card artwork is reviewed before building the full card economy:
+
+1. **Card visual approval:** create one representative digital card preview for each requested rarity and show the user before producing the full 64-card set. Card fronts should carry an original lucky message, serial/rarity treatment, and a distinct visual language per rarity.
+2. **Confirm the 64-card distribution:** requested counts currently add to 62 (32 Normal + 16 Rare + 8 Legendary + 4 Ultra Legendary + 2 Secret). Do not invent the remaining two cards or pull odds. Confirm whether those two belong in another tier or whether one stated count should change. Confirm whether the counts describe unique designs, draw weights, or both.
+3. **Card data and collection:** after visual/count approval, define card-set, card-template, pull/allocation, order-item allocation, and user-collection persistence. Random selection must be performed and recorded server-side, be idempotent per eligible paid order item, and never be fabricated by the frontend.
+4. **Blindbox catalog:** add varied products/categories/themes (e.g. fashion, toys, art collectibles) using project-owned/appropriately licensed images; add category filtering against real catalog category IDs. Do not copy Shopee assets or source code; only use familiar commerce interaction patterns.
+5. **Cart and checkout:** reproduce the reported add-to-cart failure with an authenticated and guest browser flow, inspect API/toast errors, and fix the root cause. Redesign checkout with address/contact, itemized subtotal/shipping/discount/total, and clearly separated bank-transfer/COD selections. Until real payment/operations exist, mark both methods as demo and never imply money was collected or delivery guaranteed. Confirm how bank-transfer and COD orders are acknowledged/fulfilled before production behavior is enabled.
+6. **Verification:** test order-to-card allocation, rarity distribution, duplicate/idempotency behavior, buyer collection ownership, cart persistence, category filters, checkout totals and responsive interactions. Run Alembic checks and all backend/frontend gates; never seed or test purchases on production without explicit approval.
+
+**Known design discrepancy:** user-stated rarity counts total 62, not 64. Pending owner clarification; the sample page must show the five named rarities without implying a finalized complete probability table.
+
+**Known cart uncertainty:** the UI requires sign-in before cart synchronization although the API cart endpoint itself supports guest carts. Cart session and items persist locally, and a stale cart session is recreated only after API 401/404. Reported “cannot add to cart” must be reproduced with its user/auth state and visible API error before choosing a fix.
+
+## Blindbox Card Design Review - 2026-12-04
+
+- Added a review-only preview route at `/blindbox/cards-preview`, linked from H2H Mall. It shows five original rarity mockups (Normal, Rare, Legendary, Ultra Legendary, Secret), each with an example title, lucky message, serial, color treatment, and requested tier count.
+- The preview is visual-only: it does not create an allocation or save a card to any account. Do not start the full 64-card catalog or random draw until the user approves the design and clarifies the count mismatch: `32 + 16 + 8 + 4 + 2 = 62`, not 64.
+- Owner clarification: all 64 cards must have distinct names and distinct lucky messages; rarity must change the card's ornamental complexity, with the highest rarities visibly more intricate. The five mockups now use progressively richer rarity styling, and the preview copy explicitly requires unique content per eventual card. The full unique content set still awaits approval and a resolution for the two-card count gap.
+- Root cause found for the reported add-to-cart blocker: frontend `syncSkuToCart()` demanded an authenticated user before using the guest-cart API. Removed that early auth gate so guests can add items; checkout remains authenticated and preserves the cart for sign-in. Browser verification with mocked catalog/cart endpoints passed: unauthenticated add increments the cart badge, opens the drawer, and shows sign-in only at checkout; no purchase was created.
+- Existing database has carts, orders, order items, reservations, payment attempts, and buyer order listing, but no card catalog, allocation record, or user collection tables yet. Card schema/migration is intentionally pending approval of the preview and full rarity counts.
+- Backend checkout still creates a `SIMULATED` payment attempt; real bank-transfer/COD processing is not implemented. To avoid falsely reporting payment, the public checkout UI now shows the two methods as not activated, disables order submission, and no longer exposes simulated success/failure actions or “demo payment” messaging. The legacy simulation API remains only for existing tests/internal development and is not exposed as customer-facing controls.
+- Catalog status: seed data currently contains only two Blindbox products (`Midnight Collection` and `Spring Garden`) under one general Blindbox category. No multi-category fashion/toy catalog expansion or new product seed records have been added yet.
+- Validation: frontend `npm run lint` and `npm run build` pass; Blindbox API regression passes (3 tests); preview route renders all five samples without horizontal overflow at 1440px and 390px. Guest cart behavior passes the isolated browser test. No production data was changed.
+- Before implementing live payment, collect the beneficiary bank name/account/name and transfer reference-confirmation process, plus COD service area, fee, delivery/collection rules, failed-delivery handling, and who marks orders delivered/paid. Keep checkout blocked until these are agreed and covered by tests.
+
 ## 2026-12-03 Role Dashboard Update
 
 - Added live dashboard read APIs for Buyer orders, active categories, Seller listings, Moderator queue, Shop inventory, Shop orders, and Shop shipment creation.

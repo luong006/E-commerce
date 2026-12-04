@@ -23,9 +23,7 @@ export function CartDrawer() {
     removeFromCart,
     checkoutLoading,
     checkoutResult,
-    paymentStatus,
     submitCheckout,
-    simulateCheckoutPayment,
     clearCheckoutResult,
     openRevealForOrderIdOrLatest,
   } = useStore();
@@ -34,13 +32,14 @@ export function CartDrawer() {
   const [phone, setPhone] = useState("0901234567");
   const [line1, setLine1] = useState("72 Lê Thánh Tôn, Phường Bến Nghé");
   const [city, setCity] = useState("TP. Hồ Chí Minh");
+  const [district, setDistrict] = useState("Quận 1");
+  const [ward, setWard] = useState("Phường Bến Nghé");
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "bank_transfer">("cod");
 
   const fullNameValue = fullNameInput ?? user?.display_name ?? "";
   const totalWithShipping = cartSubtotalMinor + shippingMinor;
-  const currentPaymentState =
-    paymentStatus?.payment_status ?? checkoutResult?.payment_status ?? "";
-  const currentOrderState =
-    paymentStatus?.order_status ?? checkoutResult?.status ?? "";
+  const currentPaymentState = checkoutResult?.payment_status ?? "";
+  const currentOrderState = checkoutResult?.status ?? "";
   const isPaid = currentPaymentState === "paid";
 
   async function handleCheckoutSubmit(event: FormEvent<HTMLFormElement>) {
@@ -49,9 +48,11 @@ export function CartDrawer() {
       full_name: fullNameValue.trim() || "Khách hàng Hype2Hand",
       phone: phone.trim(),
       line1: line1.trim(),
+      ward: ward.trim(),
+      district: district.trim(),
       city: city.trim(),
       country: "VN",
-    });
+    }, paymentMethod);
   }
 
   function handleExploreMarketplace() {
@@ -140,7 +141,7 @@ export function CartDrawer() {
               Trạng thái đơn: <strong>{currentOrderState}</strong>
             </div>
             <div style={{ fontSize: "13px", color: "var(--color-deep-brown)" }}>
-              Phương thức: <strong>Thanh toán mô phỏng</strong>
+              Phương thức: <strong>Chưa chọn được</strong>
             </div>
             <div style={{ fontSize: "14px", color: "var(--color-obsidian)" }}>
               Tổng thanh toán:{" "}
@@ -201,7 +202,7 @@ export function CartDrawer() {
                 gap: "12px",
               }}
             >
-              <span className="h2h-eyebrow">MÔ PHỎNG THANH TOÁN</span>
+              <span className="h2h-eyebrow">CHƯA KÍCH HOẠT THANH TOÁN</span>
               <p
                 style={{
                   margin: 0,
@@ -210,27 +211,8 @@ export function CartDrawer() {
                   lineHeight: 1.6,
                 }}
               >
-                Đây là mô phỏng thanh toán. Không kết nối cổng thanh toán thật và không thu tiền.
+                Đơn hàng chưa thể thanh toán. Chọn chuyển khoản hoặc thanh toán khi nhận hàng sau khi Hype2Hand cấu hình xong phương thức và quy trình xác nhận.
               </p>
-
-              <div style={{ display: "grid", gap: "8px" }}>
-                <button
-                  type="button"
-                  className="h2h-btn h2h-btn-obsidian h2h-btn-full"
-                  disabled={checkoutLoading}
-                  onClick={() => void simulateCheckoutPayment("success")}
-                >
-                  {checkoutLoading ? "Đang xử lý..." : "Thành công"}
-                </button>
-                <button
-                  type="button"
-                  className="h2h-btn h2h-btn-outline h2h-btn-full"
-                  disabled={checkoutLoading}
-                  onClick={() => void simulateCheckoutPayment("failed")}
-                >
-                  Từ chối
-                </button>
-              </div>
 
               <button
                 type="button"
@@ -488,10 +470,15 @@ export function CartDrawer() {
                   gap: "8px",
                 }}
               >
-                <span className="h2h-eyebrow">THANH TOÁN DEMO</span>
-                <p style={{ margin: 0, color: "var(--color-deep-brown)", fontSize: "13px", lineHeight: 1.6 }}>
-                  Checkout dùng mô phỏng để kiểm thử luồng đơn hàng. Hiện chưa kết nối VietQR, MoMo, VNPay, BNPL hoặc COD.
-                </p>
+                <span className="h2h-eyebrow">PHƯƠNG THỨC THANH TOÁN</span>
+                <div className="h2h-payment-choice h2h-payment-choice-disabled">
+                  <strong>Chuyển khoản ngân hàng</strong>
+                  <span>Chưa cấu hình thông tin nhận tiền</span>
+                </div>
+                <div className="h2h-payment-choice h2h-payment-choice-disabled">
+                  <strong>Thanh toán khi nhận hàng (COD)</strong>
+                  <span>Chưa xác nhận phạm vi giao hàng và quy trình đối soát</span>
+                </div>
               </div>
 
               <button
@@ -566,20 +553,19 @@ export function CartDrawer() {
               </label>
 
               <div className="h2h-field">
-                <span className="h2h-field-label">Thanh toán</span>
-                <div className="h2h-notice h2h-notice-info" role="note" style={{ position: "static", maxWidth: "none" }}>
-                  Chế độ mô phỏng — không kết nối cổng thanh toán thật và không thu tiền.
-                </div>
+                <span className="h2h-field-label">Phương thức thanh toán</span>
+                <button type="button" className="h2h-payment-choice" style={{ textAlign: "left", cursor: "pointer", borderColor: paymentMethod === "cod" ? "var(--color-obsidian)" : undefined, background: paymentMethod === "cod" ? "var(--color-warm-cream)" : undefined }} onClick={() => setPaymentMethod("cod")}>
+                  <strong>Thanh toán khi nhận hàng (COD)</strong>
+                  <span>Thanh toán cho đơn vị giao hàng · Áp dụng khu vực hỗ trợ</span>
+                </button>
+                <button type="button" className="h2h-payment-choice" style={{ textAlign: "left", cursor: "pointer", borderColor: paymentMethod === "bank_transfer" ? "var(--color-obsidian)" : undefined, background: paymentMethod === "bank_transfer" ? "var(--color-warm-cream)" : undefined }} onClick={() => setPaymentMethod("bank_transfer")}>
+                  <strong>Chuyển khoản ngân hàng</strong>
+                  <span>Đơn chờ xác nhận · Ghi mã đơn trong nội dung chuyển khoản</span>
+                </button>
               </div>
 
-              <button
-                type="submit"
-                className="h2h-btn h2h-btn-obsidian h2h-btn-full"
-                disabled={checkoutLoading}
-              >
-                {checkoutLoading
-                  ? "Đang tạo đơn hàng..."
-                  : `Tạo đơn · ${formatVnd(totalWithShipping)}`}
+              <button type="submit" className="h2h-btn h2h-btn-obsidian h2h-btn-full" disabled={checkoutLoading}>
+                {checkoutLoading ? "Đang xử lý đơn hàng..." : `Đặt hàng · ${formatVnd(totalWithShipping)}`}
               </button>
             </form>
           )}

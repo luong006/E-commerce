@@ -7,11 +7,15 @@ from app.db.models.blindbox import (
     Cart,
     CartItem,
     Category,
+    CollectorCardAllocation,
+    CollectorCardSet,
+    CollectorCardTemplate,
     InventoryMovement,
     InventoryReservation,
     ShopInventory,
     ShopOrder,
     ShopOrderItem,
+    UserCollectorCard,
 )
 from app.db.models.identity import Address, AuthSession, PolicyAcceptance, Role, SellerProfile, User, UserRole
 from app.db.models.operations import (
@@ -29,9 +33,10 @@ from app.db.models.operations import (
 __all__ = [
     "Address", "AuditEvent", "AuthSession", "AuctionListing", "AuctionOrder",
     "AuctionSession", "Bid", "BlindboxProduct", "BlindboxProductImage", "BlindboxSku",
-    "Brand", "Cart", "CartItem", "Category", "InventoryMovement", "InventoryReservation",
-    "ListingImage", "ListingReview", "Notification", "PaymentAttempt", "PaymentEvent",
-    "PolicyAcceptance", "Refund", "Role", "SellerProfile", "Shipment", "ShipmentEvent",
-    "ShopInventory", "ShopOrder", "ShopOrderItem", "SupportCase", "SupportMessage", "User",
-    "UserRole",
+    "Brand", "Cart", "CartItem", "Category", "CollectorCardAllocation", "CollectorCardSet",
+    "CollectorCardTemplate", "InventoryMovement", "InventoryReservation", "ListingImage",
+    "ListingReview", "Notification", "PaymentAttempt", "PaymentEvent", "PolicyAcceptance",
+    "Refund", "Role", "SellerProfile", "Shipment", "ShipmentEvent", "ShopInventory",
+    "ShopOrder", "ShopOrderItem", "SupportCase", "SupportMessage", "User",
+    "UserCollectorCard", "UserRole",
 ]

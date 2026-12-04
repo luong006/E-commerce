@@ -272,6 +272,20 @@ export function addBlindboxCartItem(
   );
 }
 
+export function updateBlindboxCartItem(cartId: string, guestToken: string, skuId: string, quantity: number) {
+  return apiRequest<{ cart_id: string; sku_id: string; quantity: number }>(
+    `/api/v1/blindboxes/carts/${encodeURIComponent(cartId)}/items/${encodeURIComponent(skuId)}`,
+    { method: "PATCH", query: { guest_token: guestToken, quantity } }
+  );
+}
+
+export function deleteBlindboxCartItem(cartId: string, guestToken: string, skuId: string) {
+  return apiRequest<void>(
+    `/api/v1/blindboxes/carts/${encodeURIComponent(cartId)}/items/${encodeURIComponent(skuId)}`,
+    { method: "DELETE", query: { guest_token: guestToken } }
+  );
+}
+
 export function checkoutBlindbox(token: string, payload: CheckoutRequest) {
   return apiRequest<CheckoutResponse>("/api/v1/blindboxes/checkout", {
     method: "POST",

@@ -347,7 +347,7 @@ export function SiteFooter() {
 
       <div className="h2h-footer-bottom">
         <span>HYPE2HAND © 2026 · DISCOVER. COLLECT. PRESERVE.</span>
-        <span>CHẾ ĐỘ DEMO THANH TOÁN MÔ PHỎNG</span>
+        <span>THANH TOÁN ĐANG ĐƯỢC CẤU HÌNH</span>
       </div>
     </footer>
   );

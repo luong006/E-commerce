@@ -165,12 +165,4 @@ def test_checkout_rejects_quantity_above_available_stock(api):
         params={"guest_token": cart["guest_token"]},
         json={"sku_id": ids["sku"], "quantity": 6},
     )
-    assert add.status_code == 200
-
-    checkout = client.post("/api/v1/blindboxes/checkout", headers=headers, json={
-        "cart_id": cart["cart_id"],
-        "guest_token": cart["guest_token"],
-        "shipping_address": {"address_line": "Test address"},
-        "shipping_minor": 0,
-    })
-    assert checkout.status_code == 409
+    assert add.status_code == 409

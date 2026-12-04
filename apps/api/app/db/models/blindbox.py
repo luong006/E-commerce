@@ -215,3 +215,73 @@ class InventoryReservation(UUIDPrimaryKey, CreatedAt, Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", server_default="active")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CollectorCardSet(UUIDPrimaryKey, Timestamped, Base):
+    __tablename__ = "collector_card_sets"
+    __table_args__ = (
+        UniqueConstraint("slug", name="uq_collector_card_sets_slug"),
+        CheckConstraint("total_cards > 0", name="collector_card_set_total_positive"),
+    )
+
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    slug: Mapped[str] = mapped_column(String(180), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    total_cards: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft", server_default="draft")
+
+
+class CollectorCardTemplate(UUIDPrimaryKey, Timestamped, Base):
+    __tablename__ = "collector_card_templates"
+    __table_args__ = (
+        UniqueConstraint("card_set_id", "card_number", name="uq_collector_card_set_number"),
+        UniqueConstraint("card_set_id", "title", name="uq_collector_card_set_title"),
+        CheckConstraint("card_number >= 1", name="collector_card_number_positive"),
+        CheckConstraint("weight_permille >= 1", name="collector_card_weight_positive"),
+        Index("ix_collector_card_templates_set_rarity", "card_set_id", "rarity"),
+    )
+
+    card_set_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("collector_card_sets.id", ondelete="CASCADE"), nullable=False)
+    card_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    wish_message: Mapped[str | None] = mapped_column(Text)
+    rarity: Mapped[str] = mapped_column(String(32), nullable=False)
+    serial_prefix: Mapped[str] = mapped_column(String(24), nullable=False)
+    weight_permille: Mapped[int] = mapped_column(Integer, nullable=False)
+    artwork_key: Mapped[str | None] = mapped_column(String(500))
+    external_card_id: Mapped[str | None] = mapped_column(String(40))
+    card_type: Mapped[str | None] = mapped_column(String(80))
+    frame_type: Mapped[str | None] = mapped_column(String(40))
+    market_rarity: Mapped[str | None] = mapped_column(String(80))
+    set_code: Mapped[str | None] = mapped_column(String(80))
+    source_url: Mapped[str | None] = mapped_column(String(500))
+
+
+class CollectorCardAllocation(UUIDPrimaryKey, CreatedAt, Base):
+    __tablename__ = "collector_card_allocations"
+    __table_args__ = (
+        UniqueConstraint("shop_order_item_id", "allocation_index", name="uq_collector_card_allocation_index"),
+        Index("ix_collector_card_allocations_template", "card_template_id"),
+        Index("ix_collector_card_allocations_order", "shop_order_id"),
+    )
+
+    shop_order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shop_orders.id", ondelete="RESTRICT"), nullable=False)
+    shop_order_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shop_order_items.id", ondelete="RESTRICT"), nullable=False)
+    card_template_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("collector_card_templates.id", ondelete="RESTRICT"), nullable=False)
+    buyer_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    allocation_index: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    random_seed_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class UserCollectorCard(UUIDPrimaryKey, Timestamped, Base):
+    __tablename__ = "user_collector_cards"
+    __table_args__ = (
+        UniqueConstraint("user_id", "allocation_id", name="uq_user_collector_card_allocation"),
+        Index("ix_user_collector_cards_user_rarity", "user_id", "rarity"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    allocation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("collector_card_allocations.id", ondelete="RESTRICT"), nullable=False)
+    card_template_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("collector_card_templates.id", ondelete="RESTRICT"), nullable=False)
+    rarity: Mapped[str] = mapped_column(String(32), nullable=False)
+    acquired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -36,9 +36,9 @@ def test_seed_demo_is_idempotent(db):
     assert second_blindbox_changes == 0
     assert second_auction_changes == 0
 
-    assert len(db.execute(select(BlindboxProduct)).scalars().all()) == 2
-    assert len(db.execute(select(BlindboxSku)).scalars().all()) == 2
-    assert len(db.execute(select(ShopInventory)).scalars().all()) == 2
+    assert len(db.execute(select(BlindboxProduct)).scalars().all()) == 100
+    assert len(db.execute(select(BlindboxSku)).scalars().all()) == 100
+    assert len(db.execute(select(ShopInventory)).scalars().all()) == 100
     assert len(db.execute(select(AuctionListing)).scalars().all()) == 2
     assert len(db.execute(select(AuctionSession)).scalars().all()) == 2
 

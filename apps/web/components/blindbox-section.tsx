@@ -1760,7 +1760,7 @@ function BlindboxQuickViewModal({
                 }}
               >
                 <span style={{ fontSize: "12px", color: "var(--color-taupe)" }}>
-                  Giữ tồn kho 30 phút khi tạo đơn · Thanh toán mô phỏng.
+                  Giữ tồn kho 30 phút khi tạo đơn · Thanh toán chưa kích hoạt.
                 </span>
                 <button
                   type="button"
@@ -2376,8 +2376,8 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                   }}
                 >
                   Chọn Blindbox từ catalog H2H Mall, xem mã SKU, tồn kho và
-                  thông tin ngẫu nhiên trước khi đặt hàng. Thanh toán hiện là
-                  mô phỏng, không kết nối cổng thu tiền thật.
+                  thông tin ngẫu nhiên trước khi đặt hàng. Thanh toán hiện chưa
+                  được kích hoạt.
                 </p>
 
                 <div
@@ -2397,6 +2397,13 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                       Mua sắm Blindbox ↓
                     </button>
                   </LuxuryButtonMotion>
+
+                  <a
+                    className="h2h-btn h2h-btn-outline"
+                    href="/blindbox/cards-preview"
+                  >
+                    Xem mẫu thẻ sưu tầm
+                  </a>
 
                   {user && paidOrders.length > 0 ? (
                     <LuxuryButtonMotion>
@@ -3362,7 +3369,8 @@ export function BlindboxSection({ onOpenPreview }: BlindboxSectionProps = {}) {
                         fontSize: "14px",
                       }}
                     >
-                      Thanh toán mô phỏng để mở trải nghiệm gắn với đơn hàng;
+                      Thanh toán hiện chưa kích hoạt. Trải nghiệm mở hộp đang
+                      gắn với đơn hàng;
                       biến thể sản phẩm cụ thể hiện chưa được phân bổ trong hệ
                       thống. Bạn cũng có thể xem trước hiệu ứng.
                     </p>

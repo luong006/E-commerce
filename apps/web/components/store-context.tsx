@@ -18,6 +18,7 @@ import {
   CART_SESSION_STORAGE_KEY,
   checkoutBlindbox,
   createBlindboxCart,
+  deleteBlindboxCartItem,
   getAuctionDetail,
   getMe,
   getStoredToken,
@@ -29,8 +30,8 @@ import {
   logoutAccount,
   registerAccount,
   setStoredToken,
-  simulateBlindboxPayment,
   subscribeTokenChange,
+  updateBlindboxCartItem,
 } from "@/lib/api";
 import type {
   AuctionDetail,
@@ -42,8 +43,6 @@ import type {
   CategoryItem,
   CheckoutResponse,
   LocalCartItem,
-  PaymentSimulationResult,
-  SimulatePaymentResponse,
   StoredCartSession,
 } from "@/lib/types";
 
@@ -136,13 +135,10 @@ export interface StoreContextValue {
 
   checkoutLoading: boolean;
   checkoutResult: CheckoutResponse | null;
-  paymentStatus: SimulatePaymentResponse | null;
   submitCheckout: (
-    shippingAddress: Record<string, unknown>
+    shippingAddress: Record<string, unknown>,
+    paymentMethod?: "cod" | "bank_transfer"
   ) => Promise<CheckoutResponse | null>;
-  simulateCheckoutPayment: (
-    result: PaymentSimulationResult
-  ) => Promise<SimulatePaymentResponse | null>;
   clearCheckoutResult: () => void;
 
   /* Orders & Blindbox Reveal */
@@ -209,8 +205,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutResult, setCheckoutResult] =
     useState<CheckoutResponse | null>(null);
-  const [paymentStatus, setPaymentStatus] =
-    useState<SimulatePaymentResponse | null>(null);
   const [buyerOrders, setBuyerOrders] = useState<BuyerOrderItem[]>([]);
   const [revealOrder, setRevealOrder] = useState<BuyerOrderItem | null>(null);
 
@@ -425,7 +419,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setBuyerOrders([]);
     setCheckoutResult(null);
-    setPaymentStatus(null);
     setDashboardOpen(false);
     notify("info", "Đã đăng xuất khỏi tài khoản.");
   }, [notify, token]);
@@ -449,10 +442,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sku: BlindboxSku,
       quantity: number
     ): Promise<boolean> => {
-      if (!requireBlindboxAuth()) {
-        return false;
-      }
-
       const normalizedQty = Math.max(1, Math.floor(quantity));
 
       try {
@@ -525,7 +514,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [cartSession, notify, requireBlindboxAuth]
+    [cartSession, notify]
   );
 
   const addToCart = useCallback(
@@ -543,7 +532,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const added = await syncSkuToCart(product, sku, quantity);
       if (!added) return;
       setCheckoutResult(null);
-      setPaymentStatus(null);
       setCartDrawerOpen(true);
       notify("success", `Đã chọn ${product.title} — sẵn sàng thanh toán.`);
     },
@@ -551,26 +539,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const updateCartQty = useCallback((skuId: string, delta: number) => {
+    const activeSession = cartSession;
     setCartItems((prev) => {
       const next = prev
-        .map((item) =>
-          item.skuId === skuId
-            ? { ...item, quantity: item.quantity + delta }
-            : item
-        )
+        .map((item) => item.skuId === skuId ? { ...item, quantity: item.quantity + delta } : item)
         .filter((item) => item.quantity > 0);
       writeJsonStorage(CART_ITEMS_STORAGE_KEY, next);
+      const changed = next.find((item) => item.skuId === skuId);
+      if (activeSession) {
+        void updateBlindboxCartItem(activeSession.cartId, activeSession.guestToken, skuId, changed?.quantity ?? 0).catch((reason) => {
+          notify("error", reason instanceof Error ? reason.message : "Không thể cập nhật giỏ hàng");
+        });
+      }
       return next;
     });
-  }, []);
+  }, [cartSession, notify]);
 
   const removeFromCart = useCallback((skuId: string) => {
+    const activeSession = cartSession;
     setCartItems((prev) => {
       const next = prev.filter((item) => item.skuId !== skuId);
       writeJsonStorage(CART_ITEMS_STORAGE_KEY, next);
+      if (activeSession) {
+        void deleteBlindboxCartItem(activeSession.cartId, activeSession.guestToken, skuId).catch((reason) => {
+          notify("error", reason instanceof Error ? reason.message : "Không thể xóa sản phẩm");
+        });
+      }
       return next;
     });
-  }, []);
+  }, [cartSession, notify]);
 
   const clearCart = useCallback(() => {
     setCartItems([]);
@@ -581,7 +578,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const submitCheckout = useCallback(
     async (
-      shippingAddress: Record<string, unknown>
+      shippingAddress: Record<string, unknown>,
+      paymentMethod?: "cod" | "bank_transfer"
     ): Promise<CheckoutResponse | null> => {
       if (!requireBlindboxAuth() || !token) {
         return null;
@@ -613,10 +611,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           guest_token: checkoutSession.guestToken,
           shipping_address: shippingAddress,
           shipping_minor: DEFAULT_SHIPPING_MINOR,
+          payment_method: paymentMethod ?? "cod",
         });
 
         setCheckoutResult(checkout);
-        setPaymentStatus(null);
         notify("success", `Đã tạo đơn ${checkout.order_number}.`);
         return checkout;
       } catch (reason) {
@@ -632,52 +630,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [cartItems, notify, requireBlindboxAuth, token]
   );
 
-  const simulateCheckoutPayment = useCallback(
-    async (
-      result: PaymentSimulationResult
-    ): Promise<SimulatePaymentResponse | null> => {
-      if (!checkoutResult || !token) return null;
-      setCheckoutLoading(true);
-      try {
-        const sim = await simulateBlindboxPayment(
-          token,
-          checkoutResult.payment_attempt_id,
-          { result }
-        );
-        setPaymentStatus(sim);
-
-        if (result === "success") {
-          clearCart();
-          await Promise.all([refreshBuyerOrders(), refreshCatalog()]);
-          notify(
-            "success",
-            `Thanh toán thành công! Đơn ${checkoutResult.order_number} đã chuyển sang ${sim.order_status}.`
-          );
-        } else if (result === "failed") {
-          notify(
-            "error",
-            "Thanh toán mô phỏng bị từ chối. Bạn có thể chọn phương thức khác hoặc thử lại."
-          );
-        } else {
-          notify("info", "Thanh toán đang ở trạng thái chờ xử lý.");
-        }
-        return sim;
-      } catch (reason) {
-        notify(
-          "error",
-          reason instanceof Error ? reason.message : "Mô phỏng thanh toán thất bại"
-        );
-        return null;
-      } finally {
-        setCheckoutLoading(false);
-      }
-    },
-    [checkoutResult, clearCart, notify, refreshBuyerOrders, refreshCatalog, token]
-  );
-
   const clearCheckoutResult = useCallback(() => {
     setCheckoutResult(null);
-    setPaymentStatus(null);
   }, []);
 
   const openRevealForOrderIdOrLatest = useCallback(
@@ -692,9 +646,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? {
               id: checkoutResult.order_id,
               order_number: checkoutResult.order_number,
-              status: paymentStatus?.order_status || checkoutResult.status,
-              payment_status:
-                paymentStatus?.payment_status || checkoutResult.payment_status,
+              status: checkoutResult.status,
+              payment_status: checkoutResult.payment_status,
               total_minor: checkoutResult.total_minor,
               currency_code: checkoutResult.currency_code,
             }
@@ -710,7 +663,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ?.scrollIntoView({ behavior: "smooth" });
       }
     },
-    [buyerOrders, checkoutResult, paymentStatus]
+    [buyerOrders, checkoutResult]
   );
 
   const isWishlisted = useCallback(
@@ -818,9 +771,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearCart,
       checkoutLoading,
       checkoutResult,
-      paymentStatus,
       submitCheckout,
-      simulateCheckoutPayment,
       clearCheckoutResult,
       buyerOrders,
       refreshBuyerOrders,
@@ -874,9 +825,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearCart,
       checkoutLoading,
       checkoutResult,
-      paymentStatus,
       submitCheckout,
-      simulateCheckoutPayment,
       clearCheckoutResult,
       buyerOrders,
       refreshBuyerOrders,

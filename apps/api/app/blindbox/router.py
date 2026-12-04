@@ -22,6 +22,10 @@ from app.db.models.blindbox import (
     ShopInventory,
     ShopOrder,
     ShopOrderItem,
+    CollectorCardSet,
+    CollectorCardTemplate,
+    CollectorCardAllocation,
+    UserCollectorCard,
 )
 from app.db.models.operations import PaymentAttempt
 from app.db.session import get_session
@@ -46,6 +50,7 @@ class CheckoutRequest(BaseModel):
     guest_token: str
     shipping_address: dict[str, object]
     shipping_minor: int = Field(default=0, ge=0)
+    payment_method: str = Field(default="cod", pattern="^(cod|bank_transfer)$")
 
 
 class SimulatePaymentRequest(BaseModel):
@@ -127,15 +132,52 @@ def add_cart_item(cart_id: uuid.UUID, payload: AddCartItemRequest, guest_token: 
     if sku is None or sku.status != "active":
         raise HTTPException(status_code=404, detail="SKU not found or unavailable")
 
+    inventory = db.get(ShopInventory, sku.id)
+    if inventory is None:
+        raise HTTPException(status_code=409, detail="Inventory record missing")
+
     existing = db.execute(
         select(CartItem).where(CartItem.cart_id == cart.id, CartItem.sku_id == sku.id)
     ).scalar_one_or_none()
+    next_quantity = payload.quantity + (existing.quantity if existing else 0)
+    available = max(inventory.on_hand_qty - inventory.reserved_qty, 0)
+    if next_quantity > available:
+        raise HTTPException(status_code=409, detail="Insufficient stock")
+
     if existing:
         existing.quantity += payload.quantity
     else:
         db.add(CartItem(cart_id=cart.id, sku_id=sku.id, quantity=payload.quantity))
     db.commit()
     return {"cart_id": str(cart.id), "sku_id": str(sku.id), "quantity": payload.quantity}
+
+
+@router.patch("/carts/{cart_id}/items/{sku_id}")
+def update_cart_item(cart_id: uuid.UUID, sku_id: uuid.UUID, quantity: int = Query(..., ge=0, le=99), guest_token: str = Query(...), db: Session = Depends(get_session)):
+    cart = get_guest_cart(db, cart_id, guest_token)
+    item = db.execute(
+        select(CartItem).where(CartItem.cart_id == cart.id, CartItem.sku_id == sku_id)
+    ).scalar_one_or_none()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Cart item not found")
+    if quantity == 0:
+        db.delete(item)
+    else:
+        item.quantity = quantity
+    db.commit()
+    return {"cart_id": str(cart.id), "sku_id": str(sku_id), "quantity": quantity}
+
+
+@router.delete("/carts/{cart_id}/items/{sku_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_cart_item(cart_id: uuid.UUID, sku_id: uuid.UUID, guest_token: str = Query(...), db: Session = Depends(get_session)):
+    cart = get_guest_cart(db, cart_id, guest_token)
+    item = db.execute(
+        select(CartItem).where(CartItem.cart_id == cart.id, CartItem.sku_id == sku_id)
+    ).scalar_one_or_none()
+    if item is not None:
+        db.delete(item)
+        db.commit()
+    return None
 
 
 @router.post("/checkout")
@@ -188,7 +230,13 @@ def checkout(payload: CheckoutRequest, current=Depends(get_current_user), db: Se
             discount_minor=0,
             total_minor=subtotal + payload.shipping_minor,
             shipping_address_snapshot=payload.shipping_address,
-            policy_snapshot={"randomness_disclosure_version": "mvp-v1", "payment_mode": "simulated"},
+            policy_snapshot={
+                "randomness_disclosure_version": "mvp-v1",
+                "payment_method": payload.payment_method,
+                "payment_mode": "demo_awaiting_confirmation",
+                "bank_transfer_requires_admin_confirmation": payload.payment_method == "bank_transfer",
+                "cod_requires_delivery_confirmation": payload.payment_method == "cod",
+            },
             payment_due_at=datetime.now(timezone.utc) + timedelta(minutes=30),
         )
         db.add(order)
@@ -320,6 +368,8 @@ def simulate_payment(attempt_id: uuid.UUID, payload: SimulatePaymentRequest, cur
                 reason="Verified simulated payment",
             ))
 
+        allocate_collector_cards(db, order)
+
     db.commit()
     db.refresh(attempt)
     db.refresh(order)
@@ -327,3 +377,85 @@ def simulate_payment(attempt_id: uuid.UUID, payload: SimulatePaymentRequest, cur
         "payment_attempt_id": str(attempt.id), "payment_status": attempt.status,
         "order_id": str(order.id), "order_status": order.status,
     }
+
+
+@router.get("/cards/collection", summary="List current buyer collector card collection")
+def list_collector_collection(current: CurrentUser = Depends(get_current_user), db: Session = Depends(get_session)):
+    cards = db.execute(
+        select(UserCollectorCard)
+        .where(UserCollectorCard.user_id == current.user.id)
+        .order_by(UserCollectorCard.acquired_at.desc())
+    ).scalars().all()
+    output = []
+    for owned in cards:
+        template = db.get(CollectorCardTemplate, owned.card_template_id)
+        if template is None:
+            continue
+        output.append({
+            "id": str(owned.id), "card_number": template.card_number,
+            "title": template.title, "rarity": template.rarity,
+            "serial_prefix": template.serial_prefix, "artwork_key": template.artwork_key,
+            "external_card_id": template.external_card_id, "card_type": template.card_type,
+            "frame_type": template.frame_type, "market_rarity": template.market_rarity,
+            "set_code": template.set_code, "source_url": template.source_url,
+            "acquired_at": owned.acquired_at.isoformat(),
+        })
+    return {"items": output, "count": len(output)}
+
+
+def allocate_collector_cards(db: Session, order: ShopOrder) -> int:
+    card_set = db.execute(
+        select(CollectorCardSet).where(CollectorCardSet.slug == "h2h-yugioh-64", CollectorCardSet.status == "active")
+    ).scalar_one_or_none()
+    if card_set is None:
+        return 0
+
+    templates = db.execute(
+        select(CollectorCardTemplate).where(CollectorCardTemplate.card_set_id == card_set.id)
+    ).scalars().all()
+    if not templates:
+        return 0
+
+    weighted: list[CollectorCardTemplate] = []
+    for template in templates:
+        weighted.extend([template] * template.weight_permille)
+
+    order_items = db.execute(
+        select(ShopOrderItem).where(ShopOrderItem.shop_order_id == order.id)
+    ).scalars().all()
+
+    allocated = 0
+    for order_item in order_items:
+        for allocation_index in range(1, order_item.quantity + 1):
+            existing = db.execute(
+                select(CollectorCardAllocation).where(
+                    CollectorCardAllocation.shop_order_item_id == order_item.id,
+                    CollectorCardAllocation.allocation_index == allocation_index,
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                continue
+
+            seed_source = f"{order.id}:{order_item.id}:{allocation_index}"
+            seed_hash = hashlib.sha256(seed_source.encode()).hexdigest()
+            seed_int = int(seed_hash[:16], 16)
+            template = weighted[seed_int % len(weighted)]
+
+            allocation = CollectorCardAllocation(
+                shop_order_id=order.id,
+                shop_order_item_id=order_item.id,
+                card_template_id=template.id,
+                buyer_user_id=order.buyer_user_id,
+                allocation_index=allocation_index,
+                random_seed_hash=seed_hash,
+            )
+            db.add(allocation)
+            db.flush()
+            db.add(UserCollectorCard(
+                user_id=order.buyer_user_id,
+                allocation_id=allocation.id,
+                card_template_id=template.id,
+                rarity=template.rarity,
+            ))
+            allocated += 1
+    return allocated

@@ -116,6 +116,7 @@ export interface CheckoutRequest {
   guest_token: string;
   shipping_address: Record<string, unknown>;
   shipping_minor?: number;
+  payment_method?: "cod" | "bank_transfer";
 }
 
 export interface CheckoutResponse {

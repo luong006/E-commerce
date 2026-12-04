@@ -760,6 +760,25 @@ textarea:focus-visible {
   margin-top: var(--space-24);
 }
 
+.h2h-payment-choice {
+  display: grid;
+  gap: 3px;
+  padding: 11px 13px;
+  border: 1px solid var(--color-sand);
+  background: var(--color-ivory);
+  color: var(--color-obsidian);
+  font-size: 13px;
+}
+
+.h2h-payment-choice span {
+  color: var(--color-taupe);
+  font-size: 11px;
+}
+
+.h2h-payment-choice-disabled {
+  opacity: 0.62;
+}
+
 .h2h-pill-row {
   display: flex;
   flex-wrap: wrap;
@@ -1115,51 +1134,54 @@ textarea:focus-visible {
   color: var(--color-ivory);
 }
 
-@media (max-width: 1024px) {
-  .brand-landing-hero {
-    grid-template-columns: minmax(0, 1fr) minmax(190px, 0.6fr);
-    gap: 28px;
-  }
+/* H2H Lucky 64 collector edition */
+.lucky-page {
+  min-height: calc(100svh - 76px);
+  padding: 42px max(20px, calc((100vw - 1380px) / 2)) 72px;
+  color: #1b1b1b;
+  background:
+    radial-gradient(circle at 50% 8%, rgba(183, 150, 97, .13), transparent 24%),
+    linear-gradient(135deg, #ede5d7 0%, #faf8f3 42%, #e7dfcf 100%);
 }
-
-@media (max-width: 760px) {
-  .brand-landing-hero {
-    min-height: calc(100svh - 64px);
-    padding: 52px 24px 42px;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 30px;
-  }
-
-  .brand-landing-title {
-    margin-block: 20px 16px;
-    font-size: clamp(54px, 14vw, 76px);
-  }
-
-  .brand-landing-intro {
-    font-size: 14px;
-    line-height: 1.7;
-  }
-
-  .brand-landing-destinations {
-    margin-top: 22px;
-  }
-
-  .brand-landing-link {
-    min-height: 60px;
-    font-size: 19px;
-  }
-
-  .brand-landing-mark {
-    width: min(100%, 220px);
-    margin-left: auto;
-    aspect-ratio: 1.35 / 1;
-  }
-
-  .brand-landing-mark-outline {
-    font-size: 78px;
-  }
-
-  .brand-landing-index {
-    display: none;
-  }
-}
+.lucky-heading { max-width: 720px; margin: 0 auto 28px; text-align: center; }
+.lucky-back { display: inline-block; margin-bottom: 20px; color: #756958; font-size: 12px; }
+.lucky-heading h1 { margin: 8px 0 5px; font-family: var(--font-serif); font-size: clamp(52px, 8vw, 92px); line-height: .95; letter-spacing: -.06em; font-weight: 500; }
+.lucky-heading p { margin: 12px auto 0; color: #786d5e; font-size: 13px; }
+.lucky-rarity-bar { display: grid; grid-template-columns: repeat(5, 1fr); max-width: 1380px; margin: 0 auto 30px; border: 1px solid rgba(78, 68, 54, .16); background: rgba(255,255,255,.64); }
+.lucky-rarity-cell { min-width: 0; padding: 12px 14px; display: grid; gap: 3px; border-right: 1px solid rgba(78,68,54,.12); }
+.lucky-rarity-cell:last-child { border-right: 0; }
+.lucky-rarity-cell span { font-size: 8px; font-weight: 800; letter-spacing: .12em; }
+.lucky-rarity-cell strong { font-family: var(--font-serif); font-size: 20px; }
+.lucky-rarity-cell small { color: #827763; font-size: 9px; }
+.lucky-rarity-normal span { color: #39745b; } .lucky-rarity-rare span { color: #426e96; }
+.lucky-rarity-legendary span { color: #9a702d; } .lucky-rarity-ultra span { color: #79508f; }
+.lucky-rarity-secret span { color: #4b4a57; }
+.lucky-gallery { max-width: 1380px; margin: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; perspective: 1400px; }
+.lucky-card { position: relative; min-width: 0; aspect-ratio: 5 / 7; }
+.lucky-card-shadow { position: absolute; inset: 7% 4% -2%; border-radius: 20px; background: rgba(37,30,23,.22); filter: blur(18px); transform: translateY(10px); }
+.lucky-card-face { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; border: 8px solid var(--lucky-frame); border-radius: 16px; background: var(--lucky-paper); color: var(--lucky-ink); box-shadow: inset 0 0 0 1px rgba(255,255,255,.42), 0 15px 35px rgba(42,34,25,.16); transition: transform 320ms cubic-bezier(.2,.8,.2,1), box-shadow 320ms ease; }
+.lucky-card:hover .lucky-card-face { transform: translateY(-8px) rotateY(2deg); box-shadow: inset 0 0 0 1px rgba(255,255,255,.42), 0 24px 48px rgba(42,34,25,.23); }
+.lucky-card-face header, .lucky-card-face footer { position: relative; z-index: 4; display: flex; justify-content: space-between; padding: 12px 12px 8px; font-size: 7px; font-weight: 800; letter-spacing: .16em; }
+.lucky-card-face footer { margin-top: auto; border-top: 1px solid var(--lucky-accent); }
+.lucky-card-foil { position: absolute; inset: 0; opacity: .45; background: repeating-linear-gradient(125deg, transparent 0 18px, var(--lucky-accent) 18.5px 19px); }
+.lucky-card-orbit { position: relative; z-index: 2; height: 43%; margin: 4% 10% 2%; display: grid; place-items: center; border: 1px solid var(--lucky-accent); border-radius: 50%; }
+.lucky-card-orbit::before, .lucky-card-orbit::after { position:absolute; content:""; border:1px solid var(--lucky-accent); border-radius:50%; }
+.lucky-card-orbit::before { width:78%; height:78%; } .lucky-card-orbit::after { width:58%; height:58%; }
+.lucky-card-orbit span { position: relative; z-index: 3; font-family: var(--font-serif); font-size: clamp(56px, 6vw, 92px); color: var(--lucky-accent); line-height: 1; text-shadow: 0 8px 20px var(--lucky-glow); }
+.lucky-card-copy { position: relative; z-index: 4; margin: auto 12px 10px; text-align: center; }
+.lucky-card-rarity { color: var(--lucky-accent); font-size: 7px; font-weight: 900; letter-spacing: .18em; }
+.lucky-card-copy h2 { margin: 7px 0 8px; font-family: var(--font-serif); font-size: clamp(16px, 1.5vw, 24px); line-height: 1.05; }
+.lucky-card-copy p { max-width: 210px; margin: auto; font-family: var(--font-serif); font-size: clamp(8px, .75vw, 11px); line-height: 1.5; }
+.lucky-card-normal { --lucky-frame:#dfe8dd; --lucky-paper:#f3f0e5; --lucky-ink:#31453b; --lucky-accent:#557561; --lucky-glow:rgba(83,117,97,.2); }
+.lucky-card-rare { --lucky-frame:#d9e6ed; --lucky-paper:#edf4f5; --lucky-ink:#274457; --lucky-accent:#4c7897; --lucky-glow:rgba(76,120,151,.28); }
+.lucky-card-legendary { --lucky-frame:#e4d5a9; --lucky-paper:#f1e8cc; --lucky-ink:#59421d; --lucky-accent:#a27a35; --lucky-glow:rgba(184,139,69,.45); }
+.lucky-card-ultra { --lucky-frame:#baa0c7; --lucky-paper:#34283d; --lucky-ink:#f4e7d7; --lucky-accent:#dab57e; --lucky-glow:rgba(218,181,126,.48); }
+.lucky-card-secret { --lucky-frame:#20232b; --lucky-paper:#17191f; --lucky-ink:#e9ece6; --lucky-accent:#d3e2df; --lucky-glow:rgba(176,211,204,.48); }
+.lucky-card-ultra .lucky-card-foil { background: repeating-conic-gradient(from 12deg at 50% 40%, transparent 0 10deg, rgba(218,181,126,.18) 11deg 12deg, transparent 13deg 20deg); }
+.lucky-card-secret .lucky-card-foil { background: radial-gradient(circle at 18% 20%, rgba(99,177,176,.38), transparent 28%), radial-gradient(circle at 82% 68%, rgba(171,129,190,.32), transparent 30%), repeating-linear-gradient(125deg, transparent 0 14px, rgba(225,235,230,.12) 14.5px 15px); }
+.lucky-note { max-width: 1380px; margin: 24px auto 0; display:flex; align-items:center; gap:18px; padding:14px 18px; border:1px solid rgba(75,63,48,.16); background:rgba(255,255,255,.52); }
+.lucky-note strong { flex:0 0 auto; color:#78674f; font-size:9px; letter-spacing:.14em; }
+.lucky-note p { margin:0; color:#716758; font-size:11px; line-height:1.55; }
+@media (max-width: 1100px) { .lucky-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lucky-rarity-bar { grid-template-columns: repeat(5, minmax(110px,1fr)); overflow-x:auto; } }
+@media (max-width: 760px) { .lucky-page { padding-inline:16px; } .lucky-gallery { grid-template-columns: repeat(2, minmax(0,1fr)); gap:12px; } .lucky-rarity-bar { width:calc(100vw - 32px); } .lucky-card-copy p { max-width:150px; } }
+@media (max-width: 380px) { .lucky-gallery { grid-template-columns:minmax(0,1fr); width:min(280px,100%); } }

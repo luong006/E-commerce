@@ -54,80 +54,93 @@ def upsert_user(db: Session, email: str, display_name: str) -> User:
 
 
 def seed_blindboxes(db: Session) -> int:
-    blindbox_category = upsert_category(db, "Blindbox", "blindbox")
     brand = upsert_brand(db, "Hype2Hand Originals", "hype2hand-originals")
 
-    demo_products = [
-        {
-            "title": "Midnight Collection Blindbox",
-            "slug": "midnight-collection-blindbox",
-            "description": "Hộp sưu tầm niêm phong ngẫu nhiên thuộc bộ Midnight Collection.",
-            "series_name": "Midnight",
-            "seal_condition": "sealed",
-            "randomness_type": "random",
-            "duplicates_possible": True,
-            "price_minor": 249000,
-            "sku_code": "DEMO-MIDNIGHT-01",
-            "stock": 12,
-        },
-        {
-            "title": "Spring Garden Blindbox",
-            "slug": "spring-garden-blindbox",
-            "description": "Blindbox chủ đề vườn xuân, nguyên seal và nhiều biểu cảm ngẫu nhiên.",
-            "series_name": "Spring Garden",
-            "seal_condition": "sealed",
-            "randomness_type": "random",
-            "duplicates_possible": True,
-            "price_minor": 189000,
-            "sku_code": "DEMO-SPRING-01",
-            "stock": 8,
-        },
-    ]
+    categories = {
+        "Đồ chơi & nghệ thuật": ("toys-art", "Toys & Art"),
+        "Thời trang & phụ kiện": ("fashion-accessories", "Fashion"),
+        "Nhân vật & anime": ("anime-characters", "Anime"),
+        "Game & công nghệ": ("gaming-tech", "Gaming"),
+        "Nội thất & decor": ("home-decor", "Decor"),
+        "Thú cưng": ("pets", "Pets"),
+        "Ẩm thực & đồ uống": ("food-drinks", "Food & Drink"),
+        "Thiên nhiên & động vật": ("nature-animals", "Nature"),
+        "Du lịch & văn hóa": ("travel-culture", "Travel"),
+        "Kỉ niệm & phong thủy": ("souvenir-luck", "Lucky Souvenir"),
+    }
+
+    category_objects = {}
+    for name, (slug, series_prefix) in categories.items():
+        category_objects[name] = upsert_category(db, name, slug)
 
     count = 0
-    for item in demo_products:
-        product = db.execute(select(BlindboxProduct).where(BlindboxProduct.slug == item["slug"])).scalar_one_or_none()
-        if product is None:
-            product = BlindboxProduct(
-                brand_id=brand.id,
-                category_id=blindbox_category.id,
-                title=item["title"],
-                slug=item["slug"],
-                description=item["description"],
-                series_name=item["series_name"],
-                seal_condition=item["seal_condition"],
-                randomness_type=item["randomness_type"],
-                duplicates_possible=item["duplicates_possible"],
-                randomness_disclosure={
-                    "rule": "random variant",
-                    "duplicates_possible": item["duplicates_possible"],
-                    "demo": True,
-                },
-                status="active",
-                published_at=datetime.now(timezone.utc),
-            )
-            db.add(product)
-            db.flush()
-            count += 1
+    series_names = {
+        "Đồ chơi & nghệ thuật": ["Mini Museum", "Paper World", "Clay Friends", "Little Creators", "Pop Sculpture", "Dream Studio", "Color Lab", "Happy Workshop", "Tiny Gallery", "Art After School"],
+        "Thời trang & phụ kiện": ["Street Charm", "Pastel Closet", "Sneaker Story", "Silk Moment", "Capsule Style", "Urban Pearl", "Denim Diary", "Weekend Muse", "Soft Power", "Gem Collection"],
+        "Nhân vật & anime": ["Hero Academy", "Moon Heroes", "Pixel Spirit", "Starlight Squad", "Magical Desk", "Ninja Journey", "Robot Rangers", "Cosmic Anime", "Forest Guardians", "Dream Character"],
+        "Game & công nghệ": ["Pixel Quest", "Arcade Box", "Cyber Pet", "Retro Console", "Lucky Gamer", "Future Gadget", "Cloud Adventure", "Digital Companion", "Boss Fight", "Achievement Club"],
+        "Nội thất & decor": ["Cozy Corner", "Mini Interior", "A Little Calm", "Green Room", "Soft Light", "Tea House", "Moon Desk", "Garden Shelf", "Nordic Nook", "Dream Apartment"],
+        "Thú cưng": ["Pet Café", "Fluffy Friend", "Cat Naptime", "Puppy Day", "Tiny Zoo", "Animal Hug", "Paw Studio", "Kitten Garden", "Good Doggy", "Pet Parade"],
+        "Ẩm thực & đồ uống": ["Sweet Market", "Tea Time", "Bánh Ngọt", "Coffee Corner", "Fruit Picnic", "Night Snack", "Bakery Club", "Soda Pop", "Brunch Table", "Dessert Garden"],
+        "Thiên nhiên & động vật": ["Wild Meadow", "Ocean Friends", "Forest Tale", "Butterfly Garden", "Little Safari", "Bird Song", "Mountain Air", "Coral World", "Dinosaur Discovery", "Bloom & Leaf"],
+        "Du lịch & văn hóa": ["Vietnam Memory", "Weekend Railway", "World Corner", "Temple Lantern", "Seaside Trip", "Old Town", "Passport Dreams", "City Walk", "Festival Story", "Night Market"],
+        "Kỉ niệm & phong thủy": ["Lucky Charm", "Tài Lộc", "Good Fortune", "Zen Moment", "Prosperity Box", "Wish Crystal", "Golden Hour", "Guardian Charm", "Happy Energy", "May Mắn Mỗi Ngày"],
+    }
 
-        sku = db.execute(select(BlindboxSku).where(BlindboxSku.sku_code == item["sku_code"])).scalar_one_or_none()
-        if sku is None:
-            sku = BlindboxSku(
-                product_id=product.id,
-                sku_code=item["sku_code"],
-                variant_label="Standard edition",
-                price_minor=item["price_minor"],
-                currency_code="VND",
-                status="active",
-            )
-            db.add(sku)
-            db.flush()
-            inventory = ShopInventory(sku_id=sku.id, on_hand_qty=item["stock"], reserved_qty=0, version=0)
-            db.add(inventory)
-            count += 1
-        elif db.get(ShopInventory, sku.id) is None:
-            db.add(ShopInventory(sku_id=sku.id, on_hand_qty=item["stock"], reserved_qty=0, version=0))
-            count += 1
+    product_number = 0
+    for category_name, series_list in series_names.items():
+        category = category_objects[category_name]
+        for local_index, series_name in enumerate(series_list, start=1):
+            product_number += 1
+            edition = ((product_number - 1) % 4) + 1
+            title = f"{series_name} Blindbox Vol. {edition}"
+            slug = f"{series_name.lower().replace(' ', '-').replace('&', 'and').replace('/', '-')}-vol-{edition}-{product_number:03d}"
+            price_minor = 149000 + ((product_number * 13700) % 6) * 10000
+            stock = 8 + (product_number % 13)
+
+            product = db.execute(select(BlindboxProduct).where(BlindboxProduct.slug == slug)).scalar_one_or_none()
+            if product is None:
+                product = BlindboxProduct(
+                    brand_id=brand.id,
+                    category_id=category.id,
+                    title=title,
+                    slug=slug,
+                    description=f"Blindbox {series_name} nguyên seal, thiết kế ngẫu nhiên, chi tiết bề mặt và vật liệu được tuyển chọn cho người sưu tầm.",
+                    series_name=series_name,
+                    seal_condition="sealed",
+                    randomness_type="random",
+                    duplicates_possible=True,
+                    randomness_disclosure={
+                        "rule": "random variant",
+                        "duplicates_possible": True,
+                        "allocation": "server-side",
+                        "card_set": "Lucky 64",
+                    },
+                    status="active",
+                    published_at=datetime.now(timezone.utc),
+                )
+                db.add(product)
+                db.flush()
+                count += 1
+
+            sku_code = f"H2H-{product_number:03d}-{edition}"
+            sku = db.execute(select(BlindboxSku).where(BlindboxSku.sku_code == sku_code)).scalar_one_or_none()
+            if sku is None:
+                sku = BlindboxSku(
+                    product_id=product.id,
+                    sku_code=sku_code,
+                    variant_label=f"Series {edition} · ngẫu nhiên",
+                    price_minor=price_minor,
+                    currency_code="VND",
+                    status="active",
+                )
+                db.add(sku)
+                db.flush()
+                db.add(ShopInventory(sku_id=sku.id, on_hand_qty=stock, reserved_qty=0, version=0))
+                count += 1
+            elif db.get(ShopInventory, sku.id) is None:
+                db.add(ShopInventory(sku_id=sku.id, on_hand_qty=stock, reserved_qty=0, version=0))
+                count += 1
 
     return count
 

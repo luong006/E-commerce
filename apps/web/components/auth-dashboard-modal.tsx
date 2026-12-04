@@ -338,8 +338,8 @@ export function AuthModal() {
               color: "var(--color-sand)",
             }}
           >
-            Thông tin đơn hàng, trạng thái thanh toán mô phỏng và hoạt động đấu
-            giá được hiển thị theo dữ liệu hệ thống.
+            Thông tin đơn hàng và hoạt động đấu giá được hiển thị theo dữ liệu
+            hệ thống. Thanh toán hiện chưa được kích hoạt.
           </p>
 
           <div
