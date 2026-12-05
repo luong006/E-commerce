@@ -29,6 +29,7 @@ from app.db.models.marketplace import (
     RecommerceProduct,
     RecommerceProductImage,
 )
+from app.db.models.storefront import JournalPost
 from app.db.session import get_engine
 
 
@@ -309,6 +310,8 @@ def upsert_user(db: Session, email: str, display_name: str) -> User:
         user = User(email_normalized=email, email_display=email, display_name=display_name, account_status="active")
         db.add(user)
         db.flush()
+    elif user.display_name != display_name:
+        user.display_name = display_name
     return user
 
 
@@ -334,6 +337,20 @@ def _archive_legacy_demo_items(db: Session) -> int:
     if changes:
         db.flush()
     return changes
+
+
+CATEGORY_IMAGES: dict[str, str] = {
+    "trang-suc-tai-che": "/images/cat-jewelry.jpg",
+    "do-choi-retro": "/images/cat-toys.jpg",
+    "thoi-trang-vintage": "/images/cat-fashion.jpg",
+    "tui-denim-da-tai-che": "/images/cat-leather-denim.jpg",
+    "dong-ho-kinh-mat": "/images/cat-watches.jpg",
+    "cong-nghe-retro": "/images/cat-tech.jpg",
+    "gom-su-decor": "/images/cat-ceramics.jpg",
+    "sach-bang-dia-cu": "/images/cat-books.jpg",
+    "phu-kien-thu-cung-xanh": "/images/cat-pets.jpg",
+    "ky-vat-qua-tai-sinh": "/images/cat-keepsake.jpg",
+}
 
 
 def seed_blindboxes(db: Session) -> int:
@@ -386,6 +403,13 @@ def seed_blindboxes(db: Session) -> int:
                 "sanitization": sanitization,
                 "upcycled_ratio": upcycled_ratio,
                 "card_set": "H2H Lucky 64",
+                "image_url": CATEGORY_IMAGES.get(cat_slug, "/images/collection-blindbox.png"),
+                "contents": [
+                    {"percent": 40, "label": f"{title} · Phân hạng phổ thông"},
+                    {"percent": 30, "label": f"{title} · Phân hạng tuyển chọn"},
+                    {"percent": 20, "label": f"{title} · Phân hạng hiếm"},
+                    {"percent": 10, "label": f"{title} · Phân hạng sưu tầm"},
+                ],
             }
 
             product = db.execute(select(BlindboxProduct).where(BlindboxProduct.slug == slug)).scalar_one_or_none()
@@ -473,7 +497,7 @@ def seed_auctions(db: Session) -> int:
         cat_obj, _ = upsert_category(db, str(cat_spec["name"]), str(cat_spec["slug"]), is_active=True)
         category_map[str(cat_spec["slug"])] = cat_obj
 
-    seller_user = upsert_user(db, "demo.seller@example.test", "Demo C2C Seller")
+    seller_user = upsert_user(db, "demo.seller@example.test", "H2H ReLoved Curator")
     seller_profile = db.execute(
         select(SellerProfile).where(SellerProfile.user_id == seller_user.id)
     ).scalar_one_or_none()
@@ -486,8 +510,21 @@ def seed_auctions(db: Session) -> int:
         )
         db.add(seller_profile)
         db.flush()
+    elif seller_profile.seller_name != "H2H ReLoved Curator":
+        seller_profile.seller_name = "H2H ReLoved Curator"
 
     now = datetime.now(timezone.utc)
+    # Hide legacy demo listings from older seeds so they never appear on the
+    # public auction floor again.
+    legacy_demo_listings = db.execute(
+        select(AuctionListing).where(
+            AuctionListing.seller_profile_id == seller_profile.id,
+            AuctionListing.title.ilike("%demo%"),
+        )
+    ).scalars().all()
+    for legacy_listing in legacy_demo_listings:
+        legacy_listing.status = "archived"
+        legacy_listing.moderation_status = "rejected"
     listings = [
         {
             "category_slug": "trang-suc-tai-che",
@@ -756,6 +793,49 @@ def seed_auctions(db: Session) -> int:
         if total_listings >= target_listings:
             break
 
+    # Keep the seeded auction floor alive: sessions created by an earlier run may
+    # have expired. Refresh only demo-owned sessions that never received a bid so
+    # real auction history is never rewritten.
+    bidded_session_ids = set(db.execute(select(Bid.auction_session_id).distinct()).scalars())
+    demo_sessions = db.execute(
+        select(AuctionSession)
+        .join(AuctionListing, AuctionListing.id == AuctionSession.listing_id)
+        .where(AuctionListing.seller_profile_id == seller_profile.id)
+        .where(~AuctionSession.id.in_(select(AuctionRoomLot.auction_session_id)))
+        .order_by(AuctionSession.starts_at)
+    ).scalars().all()
+    for index, session in enumerate(demo_sessions):
+        if session.id in bidded_session_ids:
+            continue
+        session_ends_at = session.ends_at
+        session_starts_at = session.starts_at
+        if session_ends_at.tzinfo is None:
+            session_ends_at = session_ends_at.replace(tzinfo=timezone.utc)
+        if session_starts_at.tzinfo is None:
+            session_starts_at = session_starts_at.replace(tzinfo=timezone.utc)
+        needs_refresh = session_ends_at < now or (
+            session.status == "scheduled" and session_starts_at < now
+        )
+        if not needs_refresh:
+            continue
+        slot = index % 6
+        if slot < 3:
+            starts_at = now - timedelta(hours=1 + index % 12)
+            ends_at = now + timedelta(hours=3 + index % 60)
+        elif slot == 3:
+            starts_at = now + timedelta(hours=1 + index % 24)
+            ends_at = starts_at + timedelta(days=1)
+        elif slot == 4:
+            starts_at = now + timedelta(days=1 + index % 5)
+            ends_at = starts_at + timedelta(days=2)
+        else:
+            starts_at = now + timedelta(hours=2)
+            ends_at = starts_at + timedelta(days=2)
+        session.starts_at = starts_at
+        session.ends_at = ends_at
+        session.status = "live" if starts_at <= now < ends_at else "scheduled"
+        count += 1
+
     return count
 
 
@@ -960,6 +1040,9 @@ def seed_shopping_products(db: Session) -> int:
 
 
 DEMO_ROOM_TITLES = tuple(
+    f"Phòng đấu giá {index:02d} · Đồ sưu tầm tuyển chọn" for index in range(1, 6)
+)
+LEGACY_DEMO_ROOM_TITLES = tuple(
     f"Phòng đấu giá demo {index:02d} · Đồ sưu tầm tuyển chọn" for index in range(1, 6)
 )
 DEMO_ROOM_TITLE = DEMO_ROOM_TITLES[0]
@@ -970,6 +1053,21 @@ def seed_auction_rooms(db: Session) -> int:
     sessions that are not already part of another room. Idempotent by title."""
     count = 0
     now = datetime.now(timezone.utc)
+    # Rename rooms created by older seeds that still carried "demo" in the title.
+    for legacy_title, room_title in zip(LEGACY_DEMO_ROOM_TITLES, DEMO_ROOM_TITLES):
+        legacy = db.execute(
+            select(AuctionRoom).where(AuctionRoom.title == legacy_title)
+        ).scalar_one_or_none()
+        if legacy is None:
+            continue
+        clash = db.execute(
+            select(AuctionRoom).where(AuctionRoom.title == room_title)
+        ).scalar_one_or_none()
+        if clash is None:
+            legacy.title = room_title
+            db.flush()
+            count += 1
+
     for room_title in DEMO_ROOM_TITLES:
         existing = db.execute(
             select(AuctionRoom).where(AuctionRoom.title == room_title)
@@ -1023,6 +1121,42 @@ def seed_auction_rooms(db: Session) -> int:
     return count
 
 
+def seed_journal(db: Session) -> int:
+    """Idempotently seed the H2H journal with published editorial posts."""
+    posts = [
+        ("chuyen-do-cu-ao-khoac", "Chuyện đồ cũ: chiếc áo khoác đi qua ba vòng đời", "Một chiếc áo workwear cũ có thể đi từ tủ đồ của người đầu tiên, qua xưởng kiểm định H²H, đến tủ đồ của người thứ hai. Điều làm nên khác biệt không phải tuổi món đồ mà là hồ sơ kiểm định đi kèm: tình trạng, số đo, khuyết điểm và cách vệ sinh.", "/images/journal-1.png"),
+        ("kiem-dinh-blindbox", "Bên trong một hộp Blindbox H²H có gì?", "Mỗi hộp là một món đồ cũ hoặc tái chế đã được phân hạng, vệ sinh và niêm phong. Tỷ lệ nhận từng nhóm vật phẩm được công bố ngay trên trang sản phẩm, và mọi hộp đều có thẻ kiểm định đi kèm.", "/images/journal-2.png"),
+        ("dau-gia-tuan-tu", "Đấu giá tuần tự: vì sao mỗi lô chỉ mở một lần?", "Phòng đấu giá H²H mở từng lô theo thứ tự. Người thắng lô trước hoàn tất cọc sản phẩm rồi phòng mới chuyển sang lô kế tiếp. Cách làm này giữ nhịp phiên rõ ràng và tránh việc người mua phải theo dõi quá nhiều lô cùng lúc.", "/images/journal-3.png"),
+        ("dong-goi-tai-che", "Đóng gói một món đồ cũ mà không tạo thêm rác", "H²H dùng hộp kraft tái chế, giấy gói từ tồn kho và tem niêm phong có mã kiểm định. Mục tiêu là bảo vệ món đồ trên đường vận chuyển mà vẫn giữ số lớp vật liệu ở mức tối thiểu.", "/images/journal-4.png"),
+        ("cond-la-gi", "Cond 9/10 nghĩa là gì?", "Cond là thang điểm tình trạng được H²H dùng để mô tả món đồ cũ. Điểm càng cao thì hao mòn càng ít. Mỗi tin đăng đều kèm ảnh thật, mô tả khuyết điểm và số đo thực tế để người mua so sánh trước khi quyết định.", "/images/journal-5.png"),
+    ]
+    count = 0
+    for slug, title, body, image_url in posts:
+        existing = db.execute(select(JournalPost).where(JournalPost.slug == slug)).scalar_one_or_none()
+        if existing is None:
+            db.add(JournalPost(
+                slug=slug,
+                title=title,
+                body=body,
+                image_url=image_url,
+                status="published",
+                published_at=datetime.now(timezone.utc),
+            ))
+            count += 1
+        else:
+            changed = False
+            for field, value in (("title", title), ("body", body), ("image_url", image_url), ("status", "published")):
+                if getattr(existing, field) != value:
+                    setattr(existing, field, value)
+                    changed = True
+            if existing.published_at is None:
+                existing.published_at = datetime.now(timezone.utc)
+                changed = True
+            if changed:
+                count += 1
+    return count
+
+
 def main() -> None:
     engine = get_engine()
     with Session(engine) as db:
@@ -1030,8 +1164,9 @@ def main() -> None:
         auction_count = seed_auctions(db)
         shopping_count = seed_shopping_products(db)
         room_count = seed_auction_rooms(db)
+        journal_count = seed_journal(db)
         db.commit()
-    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}, shopping_changes={shopping_count}, room_changes={room_count}")
+    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}, shopping_changes={shopping_count}, room_changes={room_count}, journal_changes={journal_count}")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ from app.identity.auth import router as identity_router
 from app.admin.router import router as admin_router
 from app.workflows.router import router as workflows_router
 from app.shopping.router import router as shopping_router
+from app.storefront.router import router as storefront_router
 from app.auction.scheduler import run_auction_room_scheduler
 
 
@@ -89,3 +90,4 @@ app.include_router(identity_router)
 app.include_router(admin_router)
 app.include_router(workflows_router)
 app.include_router(shopping_router)
+app.include_router(storefront_router)

@@ -1,0 +1,40 @@
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap');
+@import "tailwindcss";
+@theme {
+  --color-paper: #FAF9F6;
+  --color-sand: #F2F0EB;
+  --color-ink: #2D3142;
+  --color-muted: #4E515F;
+  --color-rust: #BF4520;
+  --color-live: #FF784F;
+  --color-verified: #1B7F5C;
+  --font-sans: 'Be Vietnam Pro', sans-serif;
+  --font-display: 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+@layer base {
+  button, select { cursor: pointer; }
+  :focus-visible { outline: 2px solid #BF4520; outline-offset: 3px; }
+}
+
+.figma-custom-code-fragment {
+  display: contents;
+}
+
+.figma-bypass-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 2147483647;
+  transform: translateY(-150%);
+  border-radius: 6px;
+  background: #111827;
+  color: #fff;
+  padding: 8px 12px;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.figma-bypass-link:focus {
+  transform: translateY(0);
+}

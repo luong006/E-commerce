@@ -24,6 +24,7 @@ from app.db.models.operations import PaymentAttempt
 from app.core.shipping import calculate_shipping_minor
 from app.db.session import get_session
 from app.identity.auth import CurrentUser, get_current_user
+from app.storefront.wallet import debit
 
 router = APIRouter(prefix="/api/v1/shopping", tags=["shopping"])
 
@@ -45,7 +46,7 @@ class ShoppingCheckoutRequest(BaseModel):
     guest_token: str = Field(min_length=16)
     shipping_address: dict[str, object]
     shipping_minor: int | None = Field(default=None, ge=0)
-    payment_method: str = Field(pattern="^(cod|bank_transfer)$")
+    payment_method: str = Field(pattern="^(cod|bank_transfer|wallet)$")
     selected_product_ids: list[uuid.UUID] | None = None
 
 
@@ -355,6 +356,43 @@ def confirm_shopping_order(order_id: uuid.UUID, current: CurrentUser = Depends(g
             attempt.confirmed_at = order.paid_at
     db.commit()
     return {"order_id": str(order.id), "order_number": order.order_number, "order_status": order.status, "payment_status": order.payment_status, "payment_method": order.payment_method}
+
+
+@router.post("/orders/{order_id}/pay-wallet")
+def pay_shopping_order_with_wallet(order_id: uuid.UUID, current: CurrentUser = Depends(get_current_user), db: Session = Depends(get_session)):
+    order = db.execute(select(RecommerceOrder).where(RecommerceOrder.id == order_id).with_for_update()).scalar_one_or_none()
+    if order is None or order.buyer_user_id != current.user.id:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.payment_status == "paid" and order.status == "paid":
+        return {"order_id": str(order.id), "order_number": order.order_number, "order_status": order.status, "payment_status": order.payment_status, "idempotent": True}
+    if order.status != "awaiting_payment":
+        raise HTTPException(status_code=409, detail="Order cannot be paid with wallet")
+
+    items = db.execute(select(RecommerceOrderItem).where(RecommerceOrderItem.order_id == order.id)).scalars().all()
+    debit(
+        db,
+        current.user.id,
+        order.total_minor,
+        transaction_type="purchase",
+        description=f"Thanh toán đơn đồ cũ {order.order_number}",
+        reference_type="recommerce_order",
+        reference_id=order.id,
+    )
+    for item in items:
+        product = db.execute(select(RecommerceProduct).where(RecommerceProduct.id == item.product_id).with_for_update()).scalar_one()
+        if product.reserved_quantity < item.quantity or product.stock_quantity < item.quantity:
+            raise HTTPException(status_code=409, detail="Reservation no longer valid")
+        product.reserved_quantity -= item.quantity
+        product.stock_quantity -= item.quantity
+    attempt = db.execute(select(PaymentAttempt).where(PaymentAttempt.recommerce_order_id == order.id).order_by(PaymentAttempt.attempt_number.desc())).scalars().first()
+    order.status = "paid"
+    order.payment_status = "paid"
+    order.paid_at = datetime.now(timezone.utc)
+    if attempt:
+        attempt.status = "succeeded"
+        attempt.confirmed_at = order.paid_at
+    db.commit()
+    return {"order_id": str(order.id), "order_number": order.order_number, "order_status": order.status, "payment_status": order.payment_status, "payment_method": "wallet"}
 
 
 @router.get("/products/{product_id}/reviews")

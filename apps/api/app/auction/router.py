@@ -21,6 +21,7 @@ from app.db.models.identity import SellerProfile, User
 from app.db.models.operations import PaymentAttempt
 from app.db.session import get_session
 from app.identity.auth import CurrentUser, get_current_user, require_role
+from app.storefront.wallet import consume_pass, credit, debit
 
 
 router = APIRouter(prefix="/api/v1/auctions", tags=["auctions"])
@@ -72,11 +73,20 @@ def _room_advance(db: Session, room: AuctionRoom, now: datetime) -> None:
             participant.deposit_refunded_at = now
             participant.status = "refunded"
             if participant.entry_deposit_minor > 0:
+                credit(
+                    db,
+                    participant.user_id,
+                    participant.entry_deposit_minor,
+                    transaction_type="room_entry_refund",
+                    description=f"Hoàn cọc phòng đấu giá {room.title}",
+                    reference_type="auction_room",
+                    reference_id=room.id,
+                )
                 db.add(AuctionRoomDepositEvent(
                     participant_id=participant.id,
                     event_type="entry_refund",
                     amount_minor=participant.entry_deposit_minor,
-                    status="simulated_confirmed",
+                    status="confirmed",
                     reference_code=f"ROOM-REFUND-{secrets.token_hex(8).upper()}",
                 ))
         return
@@ -297,25 +307,58 @@ def join_auction_room(room_id: uuid.UUID, current: CurrentUser = Depends(get_cur
         AuctionRoomParticipant.room_id == room.id,
         AuctionRoomParticipant.user_id == current.user.id,
     )).scalar_one_or_none()
-    if participant is None:
+    if participant is not None:
+        db.commit()
+        db.refresh(participant)
+        return {
+            "participant_id": str(participant.id),
+            "status": participant.status,
+            "entry_deposit_minor": participant.entry_deposit_minor,
+            "confirmation_required": participant.status == "deposit_pending",
+        }
+
+    now = datetime.now(timezone.utc)
+    session_pass = consume_pass(db, current.user.id)
+    if session_pass is not None:
         participant = AuctionRoomParticipant(
-            room_id=room.id, user_id=current.user.id,
-            entry_deposit_minor=room.entry_deposit_minor,
-            status="deposit_pending" if room.entry_deposit_minor else "active",
-            deposit_paid_at=datetime.now(timezone.utc) if room.entry_deposit_minor == 0 else None,
+            room_id=room.id,
+            user_id=current.user.id,
+            entry_deposit_minor=0,
+            status="active",
+            deposit_paid_at=now,
         )
         db.add(participant)
         db.flush()
-        if room.entry_deposit_minor == 0:
-            participant.status = "active"
-            _advance_room_if_entry_ready(db, room, datetime.now(timezone.utc))
-        else:
-            db.commit()
-            db.refresh(participant)
-            return {"participant_id": str(participant.id), "status": participant.status, "entry_deposit_minor": participant.entry_deposit_minor, "demo_confirmation_required": True}
+        _advance_room_if_entry_ready(db, room, now)
+        db.commit()
+        db.refresh(participant)
+        return {
+            "participant_id": str(participant.id),
+            "status": participant.status,
+            "entry_deposit_minor": 0,
+            "confirmation_required": False,
+            "session_pass_used": True,
+        }
+
+    participant = AuctionRoomParticipant(
+        room_id=room.id,
+        user_id=current.user.id,
+        entry_deposit_minor=room.entry_deposit_minor,
+        status="deposit_pending" if room.entry_deposit_minor else "active",
+        deposit_paid_at=now if room.entry_deposit_minor == 0 else None,
+    )
+    db.add(participant)
+    db.flush()
+    if room.entry_deposit_minor == 0:
+        _advance_room_if_entry_ready(db, room, now)
     db.commit()
     db.refresh(participant)
-    return {"participant_id": str(participant.id), "status": participant.status, "entry_deposit_minor": participant.entry_deposit_minor, "demo_confirmation_required": participant.status == "deposit_pending"}
+    return {
+        "participant_id": str(participant.id),
+        "status": participant.status,
+        "entry_deposit_minor": participant.entry_deposit_minor,
+        "confirmation_required": participant.status == "deposit_pending",
+    }
 
 
 @router.post("/rooms/{room_id}/entry-deposit/confirm")
@@ -334,17 +377,76 @@ def confirm_room_entry_deposit(room_id: uuid.UUID, current: CurrentUser = Depend
     if participant.status != "deposit_pending":
         raise HTTPException(status_code=409, detail="Entry deposit cannot be confirmed")
     now = datetime.now(timezone.utc)
-    participant.status = "active"
-    participant.deposit_paid_at = now
     if participant.entry_deposit_minor:
+        debit(
+            db,
+            current.user.id,
+            participant.entry_deposit_minor,
+            transaction_type="room_entry_deposit",
+            description=f"Cọc vào phòng đấu giá {room.title}",
+            reference_type="auction_room",
+            reference_id=room.id,
+        )
         db.add(AuctionRoomDepositEvent(
-            participant_id=participant.id, event_type="entry_deposit",
-            amount_minor=participant.entry_deposit_minor, status="simulated_confirmed",
+            participant_id=participant.id,
+            event_type="entry_deposit",
+            amount_minor=participant.entry_deposit_minor,
+            status="confirmed",
             reference_code=f"ROOM-ENTRY-{secrets.token_hex(8).upper()}",
         ))
+    participant.status = "active"
+    participant.deposit_paid_at = now
     _advance_room_if_entry_ready(db, room, now)
     db.commit()
-    return {"participant_id": str(participant.id), "status": participant.status, "payment_mode": "demo"}
+    return {"participant_id": str(participant.id), "status": participant.status, "payment_mode": "wallet"}
+
+
+@router.post("/rooms/{room_id}/entry-deposit/refund")
+def refund_room_entry_deposit(room_id: uuid.UUID, current: CurrentUser = Depends(get_current_user), db: Session = Depends(get_session)):
+    room = db.execute(select(AuctionRoom).where(AuctionRoom.id == room_id).with_for_update()).scalar_one_or_none()
+    if room is None:
+        raise HTTPException(status_code=404, detail="Auction room not found")
+    participant = db.execute(select(AuctionRoomParticipant).where(
+        AuctionRoomParticipant.room_id == room.id,
+        AuctionRoomParticipant.user_id == current.user.id,
+    ).with_for_update()).scalar_one_or_none()
+    if participant is None:
+        raise HTTPException(status_code=404, detail="Room participant not found")
+    if participant.deposit_refunded_at is not None or participant.status == "refunded":
+        return {"participant_id": str(participant.id), "status": participant.status, "refunded_minor": 0, "idempotent": True}
+    if room.status != "completed":
+        raise HTTPException(status_code=409, detail="Phòng đấu giá chưa kết thúc")
+    won_lot = db.execute(
+        select(func.count(AuctionRoomLot.id)).where(
+            AuctionRoomLot.room_id == room.id,
+            AuctionRoomLot.winner_user_id == current.user.id,
+        )
+    ).scalar_one()
+    if won_lot:
+        raise HTTPException(status_code=409, detail="Người thắng lô không được hoàn cọc phiên")
+    now = datetime.now(timezone.utc)
+    refunded_minor = participant.entry_deposit_minor
+    participant.deposit_refunded_at = now
+    participant.status = "refunded"
+    if refunded_minor > 0:
+        credit(
+            db,
+            current.user.id,
+            refunded_minor,
+            transaction_type="room_entry_refund",
+            description=f"Hoàn cọc phòng đấu giá {room.title}",
+            reference_type="auction_room",
+            reference_id=room.id,
+        )
+        db.add(AuctionRoomDepositEvent(
+            participant_id=participant.id,
+            event_type="entry_refund",
+            amount_minor=refunded_minor,
+            status="confirmed",
+            reference_code=f"ROOM-REFUND-{secrets.token_hex(8).upper()}",
+        ))
+    db.commit()
+    return {"participant_id": str(participant.id), "status": participant.status, "refunded_minor": refunded_minor}
 
 
 @router.post("/rooms/{room_id}/tick")
@@ -452,7 +554,7 @@ def confirm_lot_product_deposit(room_id: uuid.UUID, position: int, current: Curr
     db.add(AuctionRoomDepositEvent(
         participant_id=participant.id, room_lot_id=lot.id,
         event_type="product_deposit", amount_minor=lot.product_deposit_minor,
-        status="simulated_confirmed", reference_code=f"ROOM-LOT-{secrets.token_hex(8).upper()}",
+        status="confirmed", reference_code=f"ROOM-LOT-{secrets.token_hex(8).upper()}",
     ))
     session = db.get(AuctionSession, lot.auction_session_id)
     listing = db.get(AuctionListing, session.listing_id)
@@ -492,7 +594,7 @@ def confirm_lot_product_deposit(room_id: uuid.UUID, position: int, current: Curr
     lot.sold_at = now
     _room_advance(db, room, now)
     db.commit()
-    return {"room_lot_id": str(lot.id), "status": lot.status, "next_position": room.current_position, "payment_mode": "demo"}
+    return {"room_lot_id": str(lot.id), "status": lot.status, "next_position": room.current_position, "payment_mode": "confirmed"}
 
 
 @router.get("", summary="List auction sessions")

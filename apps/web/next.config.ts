@@ -7,6 +7,10 @@ const apiProxyTarget = (
 const nextConfig: NextConfig = {
   images: {
     qualities: [75, 85, 90],
+    remotePatterns: [
+      { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "**" },
+    ],
   },
   async rewrites() {
     return [

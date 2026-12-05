@@ -30,8 +30,10 @@ from app.db.models.blindbox import (
     UserCollectorCard,
 )
 from app.db.models.operations import PaymentAttempt
+from app.db.models.storefront import SessionPass
 from app.db.session import get_session
 from app.identity.auth import CurrentUser, get_current_user
+from app.storefront.wallet import debit, grant_pass
 
 
 router = APIRouter(prefix="/api/v1/blindboxes", tags=["blindboxes"])
@@ -52,7 +54,7 @@ class CheckoutRequest(BaseModel):
     guest_token: str
     shipping_address: dict[str, object]
     shipping_minor: int | None = Field(default=None, ge=0)
-    payment_method: str = Field(default="cod", pattern="^(cod|bank_transfer)$")
+    payment_method: str = Field(default="cod", pattern="^(cod|bank_transfer|wallet)$")
 
 
 class SimulatePaymentRequest(BaseModel):
@@ -238,7 +240,7 @@ def checkout(payload: CheckoutRequest, current=Depends(get_current_user), db: Se
             policy_snapshot={
                 "randomness_disclosure_version": "mvp-v1",
                 "payment_method": payload.payment_method,
-                "payment_mode": "demo_awaiting_confirmation",
+                "payment_mode": "wallet" if payload.payment_method == "wallet" else "awaiting_confirmation",
                 "bank_transfer_requires_admin_confirmation": payload.payment_method == "bank_transfer",
                 "cod_requires_delivery_confirmation": payload.payment_method == "cod",
             },
@@ -303,6 +305,14 @@ def checkout(payload: CheckoutRequest, current=Depends(get_current_user), db: Se
     except HTTPException:
         db.rollback()
         raise
+
+
+def _grant_pass_once(db: Session, user_id: uuid.UUID, order_id: uuid.UUID) -> None:
+    existing_pass = db.execute(
+        select(SessionPass).where(SessionPass.source_order_id == order_id)
+    ).scalar_one_or_none()
+    if existing_pass is None:
+        grant_pass(db, user_id, order_id)
 
 
 @router.post("/payment-attempts/{attempt_id}/simulate")
@@ -374,10 +384,11 @@ def simulate_payment(attempt_id: uuid.UUID, payload: SimulatePaymentRequest, cur
                 quantity_delta=-reservation.quantity,
                 reference_type="SHOP_ORDER",
                 reference_id=order.id,
-                reason="Verified simulated payment",
+                reason="Verified payment",
             ))
 
         allocate_collector_cards(db, order)
+        _grant_pass_once(db, current.user.id, order.id)
 
     db.commit()
     db.refresh(attempt)
@@ -441,11 +452,93 @@ def confirm_cod_order(order_id: uuid.UUID, current: CurrentUser = Depends(get_cu
     order.status = "confirmed"
     order.payment_status = "due_on_delivery"
     attempt.status = "pending"
+    _grant_pass_once(db, current.user.id, order.id)
     db.commit()
     return {
         "order_id": str(order.id), "order_number": order.order_number,
         "order_status": order.status, "payment_status": order.payment_status,
         "payment_method": payment_method,
+    }
+
+
+@router.post("/orders/{order_id}/pay-wallet")
+def pay_blindbox_order_with_wallet(
+    order_id: uuid.UUID,
+    current: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_session),
+):
+    order = db.execute(
+        select(ShopOrder).where(ShopOrder.id == order_id).with_for_update()
+    ).scalar_one_or_none()
+    if order is None or order.buyer_user_id != current.user.id:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.payment_status == "paid" and order.status == "paid":
+        return {
+            "order_id": str(order.id), "order_number": order.order_number,
+            "order_status": order.status, "payment_status": order.payment_status,
+            "idempotent": True,
+        }
+    if order.status != "awaiting_payment":
+        raise HTTPException(status_code=409, detail="Order cannot be paid with wallet")
+
+    reservations = db.execute(
+        select(InventoryReservation).where(
+            InventoryReservation.shop_order_id == order.id,
+            InventoryReservation.status == "active",
+        ).with_for_update()
+    ).scalars().all()
+    if not reservations:
+        raise HTTPException(status_code=409, detail="No active inventory reservation")
+
+    debit(
+        db,
+        current.user.id,
+        order.total_minor,
+        transaction_type="purchase",
+        description=f"Thanh toán đơn Blindbox {order.order_number}",
+        reference_type="shop_order",
+        reference_id=order.id,
+    )
+
+    for reservation in reservations:
+        inventory = db.execute(
+            select(ShopInventory).where(ShopInventory.sku_id == reservation.sku_id).with_for_update()
+        ).scalar_one_or_none()
+        if inventory is None or inventory.reserved_qty < reservation.quantity or inventory.on_hand_qty < reservation.quantity:
+            raise HTTPException(status_code=409, detail="Invalid inventory reservation")
+        inventory.reserved_qty -= reservation.quantity
+        inventory.on_hand_qty -= reservation.quantity
+        inventory.version += 1
+        reservation.status = "consumed"
+        db.add(InventoryMovement(
+            sku_id=reservation.sku_id,
+            movement_type="SALE",
+            quantity_delta=-reservation.quantity,
+            reference_type="SHOP_ORDER",
+            reference_id=order.id,
+            reason="Paid with H2H wallet",
+        ))
+
+    attempt = db.execute(
+        select(PaymentAttempt)
+        .where(PaymentAttempt.shop_order_id == order.id)
+        .order_by(PaymentAttempt.attempt_number.desc())
+        .with_for_update()
+    ).scalars().first()
+    if attempt is not None:
+        attempt.status = "succeeded"
+        attempt.confirmed_at = datetime.now(timezone.utc)
+    order.status = "paid"
+    order.payment_status = "paid"
+
+    allocate_collector_cards(db, order)
+    _grant_pass_once(db, current.user.id, order.id)
+
+    db.commit()
+    return {
+        "order_id": str(order.id), "order_number": order.order_number,
+        "order_status": order.status, "payment_status": order.payment_status,
+        "payment_method": "wallet",
     }
 
 

@@ -20,7 +20,7 @@ The current coursework scope is **Part 3.2: a functioning e-commerce presence** 
 
 ## Repository Snapshot
 
-Last checked: **2026-12-03**.
+Last checked: **2026-12-05**.
 
 | Item | Observed state |
 |---|---|
@@ -31,10 +31,10 @@ Last checked: **2026-12-03**.
 | GitHub Desktop | Installed (`github-desktop` command available); user pushes commits through GitHub Desktop |
 | Node.js/npm | Installed locally; Node `v26.14.0`, npm `11.21.3`; `apps/web` dependencies installed |
 | Python | Python 3.14.10 available; FastAPI, SQLAlchemy, Alembic, psycopg and Redis client installed in ignored `apps/api/.venv` |
-| Application source | Backend includes auth/RBAC, Blindbox commerce, auction bid/settlement, seller onboarding/listing moderation, shop inventory operations and optional Redis cache; frontend includes public catalog/auction listing, login/registration, cart/checkout/payment simulation, auction bidding and role-aware dashboards |
+| Application source | Backend includes auth/RBAC, Blindbox commerce, auction bid/settlement, seller onboarding/listing moderation, shop inventory operations, optional Redis cache, H²H wallet, session passes and journal; frontend is the Figma Make storefront (Next.js 16 App Router) with real FastAPI data for shopping, Blindbox, auctions/rooms, wallet, passes and journal |
 | Database ERD/schema | 34 mapped business tables in migration `0001_h2h_initial`; schema is applied to Render PostgreSQL and matches ORM metadata |
-| Backend quality gate | Backend compile passes; full suite passes 21/21 tests across database, auth/RBAC, Blindbox, seed, auction, role workflows and cache; `alembic check` reports no schema drift |
-| Frontend quality gate | `npm run lint` passes; `npm run build` passes on Next.js 16.5.0 |
+| Backend quality gate | Backend compile passes; full suite passes 30/30 tests across database, auth/RBAC, Blindbox, seed, auction, shopping, role workflows and cache; `alembic check` reports no schema drift |
+| Frontend quality gate | Figma Make storefront installed under `apps/web`; `npm run lint` passes; `npm run build` passes on Next.js 16.5.0 |
 | Redis/cache | Optional Redis adapter is fail-open; catalog cache has a short TTL and cache-unavailable tests pass. No Redis service/`REDIS_URL` is configured on Render yet; PostgreSQL remains authoritative |
 | Render Web Service | URL `https://e-commerce-7l62.onrender.com`; latest check on 2026-12-03: `/health` returns `{"status":"ok","service":"hype2hand-api"}` and `/health/ready` returns `{"status":"ready","service":"hype2hand-api","database":"ok"}` after Free cold start |
 | Render Free Postgres | `hype2hand-db`, Singapore; upgraded from `0001_h2h_initial` to `c9a41e7d2b63` and seeded on 2026-12-05. Current data: 202 active Blindbox products, 200 auction listings/sessions, 5 rooms with 20 lots, 200 re-commerce products with 600 images. A pre-rollout JSON data snapshot is at `/tmp/opencode/render_data_backup.json` on the development machine |
@@ -371,3 +371,37 @@ This checkpoint compares the working tree against the deployed Vercel/Render pro
 - Fixed the broken `H2H RE-LOVED EDIT` band: `.shopping-curated-band` / `.shopping-curated-image` had no CSS, so the `fill` image escaped its container and covered the page. Added the missing grid, aspect, overlay and mobile rules.
 - Took a pre-write JSON snapshot of the Render PostgreSQL data (35 tables, 68 rows), then ran `alembic upgrade head` and `seed_demo.py` against the Singapore Render database. Verified counts: 202 active Blindbox products (200 new + 2 legacy), 200 auction listings/sessions, 5 rooms with 20 lots, 200 re-commerce products, 600 images, 12 category rows (10 new + 2 legacy).
 - Local API checks against the Render database return `200` for `/blindboxes`, `/shopping/categories`, `/shopping/products`, `/auctions/rooms` and `/auctions`. The public Render API still returns `500` on every route including `/health`; that is a runtime/deploy issue unrelated to the seeded data and is out of scope for this pass.
+
+### Figma Make Frontend Replacement + Real Storefront Data - 2026-12-05
+
+- **Replaced the entire old `apps/web` frontend** with the Figma Make build from `apps/Hype2Hand Re-commerce.zip`. The Payload CMS scaffolding, collections, admin routes and Figma runtime were removed; the delivered markup, `styles.css`, fonts, icons and public images were kept so the UI stays visually identical.
+- New frontend structure: `apps/web/src/app/{page,showcase,journal,journal-cards,layout,not-found}.tsx`, `apps/web/src/lib/{api,types,auth}.tsx`. `showcase.tsx` keeps the nine hash views (Nhận diện, Trang chủ, Blindbox, Đấu giá, Thanh toán, Hoàn tất, Sàn đồ cũ, Chi tiết đồ cũ, Chi tiết Blindbox).
+- The Figma preview toolbar is hidden by default so visitors see the product, not the design canvas; it remains reachable from the floating eye button.
+- **Replaced hardcoded demo data** with live FastAPI data: shopping categories/products (200 items paged 100 + 100), Blindbox products (200 items), standalone auctions (200 sessions), auction rooms and lots, and journal posts.
+- Added an auth provider and login/register dialog that stores the H²H bearer token and refreshes `/auth/me`; wallet, cart, checkout, bid and room-entry actions require a real session.
+- Wired real commerce flows: Blindbox cart → checkout → bank-transfer confirmation, COD confirmation or wallet payment; shopping cart → checkout → COD or wallet payment. Wallet payments debit the H²H wallet and grant a session pass on successful Blindbox payment.
+- **New backend storefront module** (`app/storefront/`): published journal posts, H²H wallet, wallet transactions, session passes, top-up, withdraw and pass consumption.
+- **New migration `d4e5f6a7b8c9`** adds `journal_posts`, `user_wallets`, `wallet_transactions` and `session_passes`. Applied to the Render PostgreSQL database; current head is `d4e5f6a7b8c9`.
+- **New/changed endpoints:** `GET /api/v1/journal`, `GET /api/v1/wallet`, `POST /api/v1/wallet/topup`, `POST /api/v1/wallet/withdraw`, `GET /api/v1/wallet/transactions`, `POST /api/v1/blindboxes/orders/{id}/pay-wallet`, `POST /api/v1/shopping/orders/{id}/pay-wallet`, `POST /api/v1/auctions/rooms/{id}/entry-deposit/refund`.
+- **Auction room money is real:** joining consumes an available session pass for free entry or creates a pending deposit; confirming the entry deposit debits the H²H wallet; room completion credits the deposit back and records an `entry_refund` event. Session passes are granted once per Blindbox order for wallet, bank-transfer and COD confirmation paths.
+- **Seed cleanup:** `seed_auctions()` now refreshes expired demo-owned sessions (no bids) so the floor keeps live/upcoming lots, renames the legacy seller to `H2H ReLoved Curator`, and archives legacy auction listings whose title still contains "demo". `seed_auction_rooms()` renames the five rooms from "Phòng đấu giá demo 01–05" to "Phòng đấu giá 01–05" in place and remains idempotent.
+- Blindbox randomness disclosure now includes a category image and explicit 40/30/20/10 content odds; the product detail screen reads those odds from the API instead of a hardcoded list.
+- Seeded journal: five published editorial posts stored in `journal_posts` and rendered server-side on the home view.
+
+### Verification
+
+- Backend: `pytest -q` → **30/30 passed**.
+- Frontend: `npm run lint` → pass; `npm run build` → pass (Next.js 16.5.0, routes `/` and `/_not-found`).
+- Render DB after migration + seed: 202 active Blindbox products, 200 shopping products, 200 auction listings/sessions, 5 rooms / 20 lots, 600 product images, 5 journal posts.
+- Local API smoke tests against the Render DB: `/health`, `/api/v1/journal`, `/api/v1/blindboxes`, `/api/v1/shopping/products`, `/api/v1/auctions`, `/api/v1/auctions/rooms` all return `200`.
+- Wallet flow verified end-to-end: register → `GET /wallet` (0₫, 0 vé) → top-up 150,000₫ → withdraw 50,000₫ → transactions list shows both entries.
+- Blindbox wallet flow verified: checkout 179,000₫ + 30,000₫ shipping → `pay-wallet` → order paid, wallet debited, 1 session pass granted.
+- Shopping wallet flow verified: checkout 379,000₫ + 30,000₫ shipping → `pay-wallet` → order paid, wallet debited.
+
+### Remaining limitations and next steps
+
+- The public Render API `https://e-commerce-7l62.onrender.com` still returns `500` on every route including `/health`; this is a Render runtime/deploy issue, not schema or data, and was explicitly left out of scope. The Vercel frontend therefore cannot reach the API until Render is redeployed or `API_PROXY_TARGET` points to a healthy API.
+- No browser/Playwright/Chromium is available in this environment, so visual QA was limited to server-rendered HTML and API flows.
+- The footer "Quản trị" link points to `/admin`, which the new FE does not implement; it renders the styled 404 until an admin surface is built.
+- Auction room product deposits are recorded as confirmed but are not yet debited from the wallet; only the room entry deposit is fully wallet-backed.
+- Next gate: redeploy the Render API against the migrated/seeded database, set `API_PROXY_TARGET` on Vercel, then run browser QA for the wallet, pass, room-entry and checkout screens.

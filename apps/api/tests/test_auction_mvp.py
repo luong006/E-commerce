@@ -12,6 +12,7 @@ from app.db.models.auction import AuctionListing, AuctionOrder, AuctionSession, 
 from app.db.models.blindbox import Category
 from app.db.models.identity import Role, SellerProfile, User, UserRole
 from app.db.models.operations import PaymentAttempt
+from app.db.models.storefront import UserWallet
 from app.db.session import get_session
 from app.main import app
 from app.identity.auth import hash_password
@@ -29,6 +30,8 @@ def auction_api(tmp_path):
         bidder = User(email_normalized="bidder@example.test", display_name="Bidder", account_status="active", password_hash=hash_password("secure123"))
         seller_user = User(email_normalized="seller@example.test", display_name="Seller", account_status="active")
         db.add_all([bidder, seller_user])
+        db.flush()
+        db.add(UserWallet(user_id=bidder.id, balance_minor=2_000_000))
         db.flush()
 
         seller = SellerProfile(
@@ -271,6 +274,8 @@ def test_sequential_room_requires_deposits_and_refunds_entry_deposit(auction_api
         room_after_deposit = db.get(AuctionRoom, UUID(room_id))
         assert room_after_deposit.status == "live"
         assert room_after_deposit.current_position == 1
+        wallet_after_entry = db.execute(select(UserWallet).where(UserWallet.user_id == UUID(ids["bidder"]))).scalar_one()
+        assert wallet_after_entry.balance_minor == 1_965_000
     room_state = client.get(f"/api/v1/auctions/rooms/{room_id}").json()
     assert room_state["current_position"] == 1
     assert room_state["lots"][0]["status"] == "bidding"
@@ -384,3 +389,5 @@ def test_sequential_room_requires_deposits_and_refunds_entry_deposit(auction_api
         assert participant.status == "refunded"
         events = db.execute(select(AuctionRoomDepositEvent).where(AuctionRoomDepositEvent.participant_id == participant.id)).scalars().all()
         assert {event.event_type for event in events} == {"entry_deposit", "product_deposit", "entry_refund"}
+        wallet_after_refund = db.execute(select(UserWallet).where(UserWallet.user_id == UUID(ids["bidder"]))).scalar_one()
+        assert wallet_after_refund.balance_minor == 2_000_000

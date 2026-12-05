@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#f2f0eb"/><stop offset="1" stop-color="#c9c4b9"/></linearGradient><pattern id="keys" width="27" height="26" patternUnits="userSpaceOnUse"><rect x="2" y="2" width="22" height="21" rx="4" fill="#faf9f6"/></pattern></defs>
+  <path fill="url(#bg)" d="M0 0h640v480H0z"/>
+  <g transform="rotate(-12 320 240)">
+    <rect x="105" y="140" width="270" height="177" rx="12" fill="#a97045"/>
+    <rect x="97" y="124" width="270" height="177" rx="12" fill="#c89d70"/>
+    <path d="M202 124h53v177h-53z" fill="#2d3142"/>
+    <circle cx="310" cy="174" r="25" fill="#bf4520"/>
+    <path d="m299 174 8 8 15-17" fill="none" stroke="#faf9f6" stroke-width="5" stroke-linecap="round"/>
+    <rect x="237" y="251" width="320" height="117" rx="16" fill="#2d3142"/>
+    <rect x="250" y="261" width="294" height="76" fill="url(#keys)"/>
+    <rect x="315" y="340" width="160" height="15" rx="5" fill="#ff784f"/>
+    <rect x="420" y="110" width="77" height="112" rx="38" fill="#4e515f"/>
+    <path d="M458 123v36" stroke="#faf9f6" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>
