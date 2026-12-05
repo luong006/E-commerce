@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models.storefront import JournalPost, WalletTransaction
+from app.db.models.identity import User
+from app.db.models.storefront import JournalComment, JournalPost, WalletTransaction
 from app.db.session import get_session
 from app.identity.auth import CurrentUser, get_current_user
 from app.storefront.wallet import (
@@ -22,6 +25,10 @@ class WalletAmountRequest(BaseModel):
     amount_minor: int = Field(gt=0, le=50_000_000)
 
 
+class JournalCommentRequest(BaseModel):
+    body: str = Field(min_length=2, max_length=1200)
+
+
 @router.get("/journal", summary="List published journal posts")
 def list_journal(
     limit: int = Query(default=20, ge=1, le=100),
@@ -35,6 +42,11 @@ def list_journal(
         .limit(limit)
         .offset(offset)
     ).scalars().all()
+    comment_counts = dict(db.execute(
+        select(JournalComment.post_id, func.count(JournalComment.id))
+        .where(JournalComment.post_id.in_([post.id for post in posts]))
+        .group_by(JournalComment.post_id)
+    ).all()) if posts else {}
     return {
         "items": [
             {
@@ -44,11 +56,71 @@ def list_journal(
                 "body": post.body,
                 "image_url": post.image_url,
                 "published_at": post.published_at.isoformat() if post.published_at else None,
+                "comment_count": int(comment_counts.get(post.id, 0)),
             }
             for post in posts
         ],
         "limit": limit,
         "offset": offset,
+    }
+
+
+@router.get("/journal/{post_id}/comments", summary="List comments on a journal post")
+def list_journal_comments(
+    post_id: uuid.UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_session),
+):
+    post = db.get(JournalPost, post_id)
+    if post is None or post.status != "published":
+        raise HTTPException(status_code=404, detail="Journal post not found")
+    rows = db.execute(
+        select(JournalComment, User.display_name)
+        .join(User, User.id == JournalComment.user_id)
+        .where(JournalComment.post_id == post.id)
+        .order_by(JournalComment.created_at.asc())
+        .limit(limit)
+    ).all()
+    return {
+        "items": [
+            {
+                "id": str(comment.id),
+                "body": comment.body,
+                "author_name": author_name,
+                "created_at": comment.created_at.isoformat(),
+            }
+            for comment, author_name in rows
+        ]
+    }
+
+
+@router.post(
+    "/journal/{post_id}/comments",
+    status_code=status.HTTP_201_CREATED,
+    summary="Comment on a journal post",
+)
+def create_journal_comment(
+    post_id: uuid.UUID,
+    payload: JournalCommentRequest,
+    current: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_session),
+):
+    post = db.get(JournalPost, post_id)
+    if post is None or post.status != "published":
+        raise HTTPException(status_code=404, detail="Journal post not found")
+    comment = JournalComment(
+        post_id=post.id,
+        user_id=current.user.id,
+        body=payload.body.strip(),
+    )
+    db.add(comment)
+    db.commit()
+    db.refresh(comment)
+    return {
+        "id": str(comment.id),
+        "body": comment.body,
+        "author_name": current.user.display_name,
+        "created_at": comment.created_at.isoformat(),
     }
 
 

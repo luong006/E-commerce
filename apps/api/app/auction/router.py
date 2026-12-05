@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models.auction import AuctionListing, AuctionOrder, AuctionSession, Bid
+from app.db.models.auction import AuctionListing, AuctionOrder, AuctionSession, Bid, ListingImage
 from app.db.models.marketplace import (
     AuctionRoom,
     AuctionRoomCalloutEvent,
@@ -31,6 +31,18 @@ def utc_datetime(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
+
+
+def _listing_image_url(db: Session, listing_id: uuid.UUID) -> str | None:
+    image = db.execute(
+        select(ListingImage)
+        .where(ListingImage.listing_id == listing_id)
+        .order_by(ListingImage.sort_order)
+        .limit(1)
+    ).scalars().first()
+    if image is None:
+        return None
+    return image.image_url or image.object_key
 
 
 class PlaceBidRequest(BaseModel):
@@ -233,6 +245,8 @@ def get_auction_room(room_id: uuid.UUID, db: Session = Depends(get_session)):
     for lot in lots:
         session = db.get(AuctionSession, lot.auction_session_id)
         listing = db.get(AuctionListing, session.listing_id) if session else None
+        seller = db.get(SellerProfile, listing.seller_profile_id) if listing else None
+        seller_name = seller.seller_name if seller else None
         highest = db.execute(
             select(Bid).where(Bid.auction_session_id == lot.auction_session_id)
             .order_by(Bid.amount_minor.desc(), Bid.sequence_number.asc()).limit(1)
@@ -247,10 +261,13 @@ def get_auction_room(room_id: uuid.UUID, db: Session = Depends(get_session)):
             "title": listing.title if listing else "Unavailable lot",
             "description": listing.description if listing else "",
             "condition_code": listing.condition_code if listing else "unknown",
+            "image_url": _listing_image_url(db, listing.id) if listing else None,
+            "seller_name": seller_name,
             "auction_session_id": str(lot.auction_session_id),
             "current_bid_id": str(highest.id) if highest else None,
             "current_bid_minor": highest.amount_minor if highest else None,
             "minimum_bid_minor": (highest.amount_minor + session.minimum_increment_minor) if highest else session.starting_bid_minor,
+            "minimum_increment_minor": session.minimum_increment_minor if session else 0,
             "callout_count": lot.callout_count,
             "callout_due_at": lot.callout_due_at.isoformat() if lot.callout_due_at else None,
             "callouts": [{
@@ -551,6 +568,15 @@ def confirm_lot_product_deposit(room_id: uuid.UUID, position: int, current: Curr
         AuctionRoomParticipant.user_id == current.user.id,
     )).scalar_one()
     now = datetime.now(timezone.utc)
+    debit(
+        db,
+        current.user.id,
+        lot.product_deposit_minor,
+        transaction_type="room_product_deposit",
+        description=f"Cọc sản phẩm thắng lô {lot.position} · {room.title}",
+        reference_type="auction_room",
+        reference_id=room.id,
+    )
     db.add(AuctionRoomDepositEvent(
         participant_id=participant.id, room_lot_id=lot.id,
         event_type="product_deposit", amount_minor=lot.product_deposit_minor,
@@ -643,6 +669,7 @@ def list_auctions(
             "condition_code": listing.condition_code,
             "defects_disclosure": listing.defects_disclosure,
             "included_items": listing.included_items,
+            "image_url": _listing_image_url(db, listing.id),
             "seller_name": seller.seller_name if seller else None,
             "status": effective_status,
             "currency_code": session.currency_code,
@@ -703,6 +730,7 @@ def get_auction(auction_session_id: uuid.UUID, db: Session = Depends(get_session
         "defects_disclosure": listing.defects_disclosure,
         "included_items": listing.included_items,
         "provenance_note": listing.provenance_note,
+        "image_url": _listing_image_url(db, listing.id),
         "seller_name": seller.seller_name if seller else None,
         "status": effective_status,
         "currency_code": session.currency_code,

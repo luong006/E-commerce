@@ -6,6 +6,7 @@ export type JournalPost = {
   body: string
   image: string
   published_at?: string | null
+  comment_count?: number
 }
 
 const API_ORIGIN = (
@@ -27,6 +28,7 @@ async function readJournal(): Promise<JournalPost[]> {
         body: string
         image_url?: string | null
         published_at?: string | null
+        comment_count?: number
       }>
     }
     return (payload.items ?? []).map((post) => ({
@@ -35,6 +37,7 @@ async function readJournal(): Promise<JournalPost[]> {
       body: post.body,
       image: post.image_url ?? "",
       published_at: post.published_at ?? null,
+      comment_count: post.comment_count ?? 0,
     }))
   } catch {
     return []

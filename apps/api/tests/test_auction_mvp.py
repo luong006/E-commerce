@@ -390,4 +390,5 @@ def test_sequential_room_requires_deposits_and_refunds_entry_deposit(auction_api
         events = db.execute(select(AuctionRoomDepositEvent).where(AuctionRoomDepositEvent.participant_id == participant.id)).scalars().all()
         assert {event.event_type for event in events} == {"entry_deposit", "product_deposit", "entry_refund"}
         wallet_after_refund = db.execute(select(UserWallet).where(UserWallet.user_id == UUID(ids["bidder"]))).scalar_one()
-        assert wallet_after_refund.balance_minor == 2_000_000
+        # 2,000,000 - 35,000 entry deposit - 60,000 product deposit + 35,000 entry refund
+        assert wallet_after_refund.balance_minor == 1_940_000

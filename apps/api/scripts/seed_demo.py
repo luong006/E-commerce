@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import app.db.models  # noqa: F401
-from app.db.models.auction import AuctionListing, AuctionSession, Bid
+from app.db.models.auction import AuctionListing, AuctionSession, Bid, ListingImage
 from app.db.models.blindbox import (
     BlindboxProduct,
     BlindboxSku,
@@ -26,10 +26,13 @@ from app.db.models.identity import SellerProfile, User
 from app.db.models.marketplace import (
     AuctionRoom,
     AuctionRoomLot,
+    RecommerceOrder,
+    RecommerceOrderItem,
     RecommerceProduct,
     RecommerceProductImage,
+    RecommerceReview,
 )
-from app.db.models.storefront import JournalPost
+from app.db.models.storefront import JournalComment, JournalPost
 from app.db.session import get_engine
 
 
@@ -490,6 +493,35 @@ def seed_blindboxes(db: Session) -> int:
     return count
 
 
+def _upsert_listing_image(db: Session, listing: AuctionListing, image_url: str) -> bool:
+    """Attach one public inspection image to a listing without duplicating rows."""
+    image = db.execute(
+        select(ListingImage).where(
+            ListingImage.listing_id == listing.id,
+            ListingImage.sort_order == 0,
+        )
+    ).scalar_one_or_none()
+    alt_text = f"{listing.title} · ảnh kiểm định"
+    if image is None:
+        db.add(ListingImage(
+            listing_id=listing.id,
+            object_key=f"seed-listing-{listing.id}-0",
+            image_url=image_url,
+            alt_text=alt_text,
+            sort_order=0,
+            content_type="image/jpeg",
+        ))
+        return True
+    changed = False
+    if image.image_url != image_url:
+        image.image_url = image_url
+        changed = True
+    if image.alt_text != alt_text:
+        image.alt_text = alt_text
+        changed = True
+    return changed
+
+
 def seed_auctions(db: Session) -> int:
     """Idempotently seed 10 diverse C2C pre-loved & upcycled auction sessions."""
     category_map: dict[str, Category] = {}
@@ -700,6 +732,13 @@ def seed_auctions(db: Session) -> int:
                 db.flush()
                 count += 1
 
+        if _upsert_listing_image(
+            db,
+            listing,
+            CATEGORY_IMAGES.get(str(item["category_slug"]), "/images/auction-hero-lot.png"),
+        ):
+            count += 1
+
         session = db.execute(
             select(AuctionSession).where(AuctionSession.listing_id == listing.id)
         ).scalar_one_or_none()
@@ -736,6 +775,12 @@ def seed_auctions(db: Session) -> int:
                     select(AuctionListing).where(AuctionListing.title == title)
                 ).scalar_one_or_none()
                 if existing is not None:
+                    if _upsert_listing_image(
+                        db,
+                        existing,
+                        CATEGORY_IMAGES.get(str(cat_spec["slug"]), "/images/auction-hero-lot.png"),
+                    ):
+                        count += 1
                     continue
                 slot = generated % 6
                 if slot < 3:
@@ -773,6 +818,12 @@ def seed_auctions(db: Session) -> int:
                 )
                 db.add(listing)
                 db.flush()
+                if _upsert_listing_image(
+                    db,
+                    listing,
+                    CATEGORY_IMAGES.get(str(cat_spec["slug"]), "/images/auction-hero-lot.png"),
+                ):
+                    count += 1
                 db.add(AuctionSession(
                     listing_id=listing.id,
                     status="live" if starts_at <= now < ends_at else "scheduled",
@@ -792,6 +843,18 @@ def seed_auctions(db: Session) -> int:
                 break
         if total_listings >= target_listings:
             break
+
+    # Backfill inspection images for listings created by an earlier seed run,
+    # including the 190 generated lots that predate the listing_images.image_url column.
+    missing_images = db.execute(
+        select(AuctionListing)
+        .where(~AuctionListing.id.in_(select(ListingImage.listing_id)))
+    ).scalars().all()
+    for listing in missing_images:
+        category = db.get(Category, listing.category_id)
+        image_url = CATEGORY_IMAGES.get(category.slug, "/images/auction-hero-lot.png") if category else "/images/auction-hero-lot.png"
+        if _upsert_listing_image(db, listing, image_url):
+            count += 1
 
     # Keep the seeded auction floor alive: sessions created by an earlier run may
     # have expired. Refresh only demo-owned sessions that never received a bid so
@@ -1157,6 +1220,119 @@ def seed_journal(db: Session) -> int:
     return count
 
 
+def seed_reviews(db: Session) -> int:
+    """Seed verified buyer reviews so product pages show real social proof."""
+    products = db.execute(
+        select(RecommerceProduct)
+        .where(RecommerceProduct.status == "active")
+        .order_by(RecommerceProduct.slug)
+    ).scalars().all()
+    reviewers = [
+        ("seed.reviewer.lan@example.test", "Ngọc Lan", 5, "Đóng gói kỹ, đúng mô tả và tình trạng như ảnh. Sẽ quay lại mua tiếp."),
+        ("seed.reviewer.minh@example.test", "Quốc Minh", 4, "Món đồ đẹp hơn mong đợi, chỉ có một vết xước nhỏ đúng như phần khuyết điểm."),
+        ("seed.reviewer.thu@example.test", "Minh Thư", 5, "Giao nhanh, hồ sơ kiểm định rõ ràng. Đáng tiền trong tầm giá."),
+    ]
+    now = datetime.now(timezone.utc)
+    count = 0
+    for product_index, product in enumerate(products):
+        review_count = 2 if product_index < 100 else 1
+        for reviewer_index in range(review_count):
+            email, name, stars, comment = reviewers[(product_index + reviewer_index) % len(reviewers)]
+            buyer = upsert_user(db, email, name)
+            existing = db.execute(
+                select(RecommerceReview).where(
+                    RecommerceReview.product_id == product.id,
+                    RecommerceReview.buyer_user_id == buyer.id,
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                continue
+
+            order_number = f"H2H-SEED-RV-{product.id.hex[:10]}-{reviewer_index}"
+            order = db.execute(
+                select(RecommerceOrder).where(RecommerceOrder.order_number == order_number)
+            ).scalar_one_or_none()
+            if order is None:
+                order = RecommerceOrder(
+                    order_number=order_number,
+                    buyer_user_id=buyer.id,
+                    status="completed",
+                    payment_status="paid",
+                    payment_method="wallet",
+                    currency_code="VND",
+                    subtotal_minor=product.price_minor,
+                    shipping_minor=0,
+                    total_minor=product.price_minor,
+                    shipping_address_snapshot={
+                        "full_name": name,
+                        "phone": "0900000000",
+                        "address": "TP. Hồ Chí Minh",
+                    },
+                    paid_at=now,
+                )
+                db.add(order)
+                db.flush()
+                item = RecommerceOrderItem(
+                    order_id=order.id,
+                    product_id=product.id,
+                    product_title_snapshot=product.title,
+                    condition_snapshot=product.condition_code,
+                    unit_price_minor=product.price_minor,
+                    quantity=1,
+                    line_total_minor=product.price_minor,
+                )
+                db.add(item)
+                db.flush()
+            else:
+                item = db.execute(
+                    select(RecommerceOrderItem).where(RecommerceOrderItem.order_id == order.id)
+                ).scalars().first()
+                if item is None:
+                    continue
+            db.add(RecommerceReview(
+                product_id=product.id,
+                buyer_user_id=buyer.id,
+                order_item_id=item.id,
+                stars=stars,
+                comment=comment,
+            ))
+            count += 1
+    return count
+
+
+def seed_journal_comments(db: Session) -> int:
+    """Seed a few community comments on published journal posts."""
+    posts = db.execute(
+        select(JournalPost).where(JournalPost.status == "published").order_by(JournalPost.published_at)
+    ).scalars().all()
+    commenters = [
+        ("seed.reader.linh@example.test", "Linh Trần"),
+        ("seed.reader.khoa@example.test", "Anh Khoa"),
+    ]
+    bodies = [
+        "Bài viết rất rõ, mình thích cách H²H công khai khuyết điểm thay vì che đi.",
+        "Đọc xong mới hiểu vì sao nên xem kỹ phần Cond và ảnh thật trước khi mua.",
+        "Mong có thêm bài về cách bảo quản đồ vintage sau khi nhận hàng.",
+    ]
+    count = 0
+    for post_index, post in enumerate(posts):
+        for offset in range(2):
+            email, name = commenters[(post_index + offset) % len(commenters)]
+            user = upsert_user(db, email, name)
+            body = bodies[(post_index + offset) % len(bodies)]
+            existing = db.execute(
+                select(JournalComment).where(
+                    JournalComment.post_id == post.id,
+                    JournalComment.user_id == user.id,
+                    JournalComment.body == body,
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                db.add(JournalComment(post_id=post.id, user_id=user.id, body=body))
+                count += 1
+    return count
+
+
 def main() -> None:
     engine = get_engine()
     with Session(engine) as db:
@@ -1165,8 +1341,10 @@ def main() -> None:
         shopping_count = seed_shopping_products(db)
         room_count = seed_auction_rooms(db)
         journal_count = seed_journal(db)
+        review_count = seed_reviews(db)
+        comment_count = seed_journal_comments(db)
         db.commit()
-    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}, shopping_changes={shopping_count}, room_changes={room_count}, journal_changes={journal_count}")
+    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}, shopping_changes={shopping_count}, room_changes={room_count}, journal_changes={journal_count}, review_changes={review_count}, comment_changes={comment_count}")
 
 
 if __name__ == "__main__":

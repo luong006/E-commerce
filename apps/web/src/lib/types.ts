@@ -169,6 +169,7 @@ export interface AuctionSummary {
   condition_code: string;
   defects_disclosure: string | null;
   included_items: string | null;
+  image_url: string | null;
   seller_name: string | null;
   status: AuctionStatus;
   currency_code: string;
@@ -540,10 +541,13 @@ export interface AuctionRoomLot {
   title: string;
   description: string;
   condition_code: string;
+  image_url: string | null;
+  seller_name: string | null;
   auction_session_id: string;
   current_bid_id: string | null;
   current_bid_minor: number | null;
   minimum_bid_minor: number;
+  minimum_increment_minor: number;
   callout_count: number;
   callout_due_at: string | null;
   ends_at: string | null;
@@ -584,6 +588,18 @@ export interface JournalPost {
   body: string;
   image_url: string | null;
   published_at: string | null;
+  comment_count?: number;
+}
+
+export interface JournalComment {
+  id: string;
+  body: string;
+  author_name: string;
+  created_at: string;
+}
+
+export interface JournalCommentListResponse {
+  items: JournalComment[];
 }
 
 export interface WalletSummary {

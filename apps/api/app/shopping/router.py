@@ -7,7 +7,8 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models.blindbox import Cart, Category
@@ -435,7 +436,10 @@ def create_product_review(product_id: uuid.UUID, payload: ReviewRequest, current
     purchased = db.execute(select(RecommerceOrderItem)
         .join(RecommerceOrder, RecommerceOrder.id == RecommerceOrderItem.order_id)
         .where(RecommerceOrderItem.product_id == product.id, RecommerceOrder.buyer_user_id == current.user.id,
-            RecommerceOrder.status.in_(["paid", "shipped", "delivered", "completed"]))
+            or_(
+                RecommerceOrder.payment_status == "paid",
+                RecommerceOrder.status.in_(["shipped", "delivered", "completed"]),
+            ))
         .order_by(RecommerceOrder.created_at.desc())).scalars().first()
     if purchased is None:
         raise HTTPException(status_code=403, detail="Only verified buyers can review this product")
@@ -443,7 +447,7 @@ def create_product_review(product_id: uuid.UUID, payload: ReviewRequest, current
     db.add(review)
     try:
         db.commit()
-    except Exception:
+    except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="You have already reviewed this product")
     db.refresh(review)

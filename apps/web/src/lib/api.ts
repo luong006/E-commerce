@@ -23,6 +23,8 @@ import type {
   CreateShipmentResponse,
   HealthReadyResponse,
   HealthResponse,
+  JournalComment,
+  JournalCommentListResponse,
   JournalPost,
   LoginRequest,
   ModerationListingListResponse,
@@ -638,6 +640,20 @@ export function listJournal(params?: { limit?: number; offset?: number }, signal
   return apiRequest<{ items: JournalPost[]; limit: number; offset: number }>(
     "/api/v1/journal",
     { query: params, signal, cache: "no-store" },
+  );
+}
+
+export function listJournalComments(postId: string, signal?: AbortSignal) {
+  return apiRequest<JournalCommentListResponse>(
+    `/api/v1/journal/${encodeURIComponent(postId)}/comments`,
+    { signal, cache: "no-store" },
+  );
+}
+
+export function createJournalComment(token: string, postId: string, body: string) {
+  return apiRequest<JournalComment>(
+    `/api/v1/journal/${encodeURIComponent(postId)}/comments`,
+    { method: "POST", token, body: { body } },
   );
 }
 

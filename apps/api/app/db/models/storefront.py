@@ -34,6 +34,17 @@ class JournalPost(UUIDPrimaryKey, Timestamped, Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class JournalComment(UUIDPrimaryKey, CreatedAt, Base):
+    __tablename__ = "journal_comments"
+    __table_args__ = (
+        Index("ix_journal_comments_post_created", "post_id", "created_at"),
+    )
+
+    post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("journal_posts.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class UserWallet(UUIDPrimaryKey, Timestamped, Base):
     __tablename__ = "user_wallets"
     __table_args__ = (

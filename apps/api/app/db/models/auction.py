@@ -52,6 +52,7 @@ class ListingImage(UUIDPrimaryKey, CreatedAt, Base):
 
     listing_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("auction_listings.id", ondelete="CASCADE"), nullable=False)
     object_key: Mapped[str] = mapped_column(String(500), nullable=False, unique=True)
+    image_url: Mapped[str | None] = mapped_column(String(700))
     alt_text: Mapped[str | None] = mapped_column(String(240))
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     file_size_bytes: Mapped[int | None] = mapped_column(BigInteger)
