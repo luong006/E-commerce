@@ -71,7 +71,18 @@ export const SHOPPING_CART_STORAGE_KEY = "h2h_shopping_cart";
 export function getApiBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_BASE_URL;
   if (typeof window !== "undefined") {
-    return (configured ?? "").replace(/\/$/, "");
+    // Browser calls must stay same-origin so next.config.ts can proxy
+    // `/api/:path*` to Render. A cross-origin NEXT_PUBLIC_API_BASE_URL makes the
+    // browser call Render directly and fails CORS, leaving catalogs empty.
+    if (!configured) return "";
+    try {
+      const url = new URL(configured, window.location.origin);
+      return url.origin === window.location.origin
+        ? configured.replace(/\/$/, "")
+        : "";
+    } catch {
+      return "";
+    }
   }
   return (
     process.env.API_PROXY_TARGET ||

@@ -422,3 +422,11 @@ This checkpoint compares the working tree against the deployed Vercel/Render pro
 - **Seed run on Render:** `review_changes=200`, `comment_changes=10`, `auction_changes=190` (image backfill) on the first pass; a repeat run reports `0` changes for every area.
 - **Verification:** backend `pytest -q` → **33/33 passed** (including new journal-comment tests); frontend `npm run lint` → pass; `npm run build` → pass (Next.js 16.5.0). Local API smoke tests return comment counts, comments, room-lot image URLs and product review aggregates. Local Next home returns `200` and server-renders the new policy nav, Blindbox/auction feature tiles and journal comment buttons.
 - **Still open:** journal “Thích” remains a local UI toggle (no like table yet); journal posts are editorial (no user-created post endpoint); there is still no browser/Playwright environment for visual QA; the public Render API continues to return `500` and was left out of scope.
+
+### Production Empty-Catalog Fix - 2026-12-05
+
+- **Symptom after the first push:** Vercel rendered the new shell and journal posts (server-rendered) but the home view stayed on “Đang tải dữ liệu sản phẩm…”, with empty Blindbox and auction rails.
+- **Root cause:** Vercel had `NEXT_PUBLIC_API_BASE_URL=https://e-commerce-7l62.onrender.com`, so the browser called Render directly instead of using the same-origin `/api/:path*` rewrite. Render did not return an `Access-Control-Allow-Origin` header for the Vercel origin, so the catalog requests were blocked by CORS; one request also hit a transient `502`.
+- **Fix:** `getApiBaseUrl()` now ignores a cross-origin `NEXT_PUBLIC_API_BASE_URL` in the browser and always uses the same-origin proxy; server-side rendering still uses `API_PROXY_TARGET`. Same-origin configured values remain supported.
+- **Verified with headless Firefox** against a production-equivalent local build: all eight catalog requests go to `/api/v1/...`, no CORS errors, `loading=false`, 10 Blindbox cards render, and the auction rail shows live lots.
+- Commit: `54c7bb0` — “Force browser API calls through same-origin proxy to avoid CORS”. Push and redeploy Vercel for the fix to reach production. If direct browser-to-Render calls are ever required, add the Vercel production origin to Render’s `CORS_ORIGINS` as well.
