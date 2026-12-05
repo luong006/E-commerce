@@ -61,6 +61,16 @@ class SimulatePaymentRequest(BaseModel):
     result: str = Field(pattern="^(success|failed|pending)$")
 
 
+def _display_order(product: BlindboxProduct) -> int:
+    disclosure = product.randomness_disclosure
+    if isinstance(disclosure, dict):
+        try:
+            return int(disclosure.get("display_order", 999))
+        except (TypeError, ValueError):
+            return 999
+    return 999
+
+
 @router.get("", summary="List published Blindbox products")
 def list_products(
     db: Session = Depends(get_session),
@@ -68,7 +78,7 @@ def list_products(
     offset: int = Query(default=0, ge=0),
 ):
     cache = get_cache()
-    cache_key = f"blindbox:catalog:v2:{limit}:{offset}"
+    cache_key = f"blindbox:catalog:v3:{limit}:{offset}"
     cached = cache.get_json(cache_key)
     if cached is not None:
         return cached
@@ -77,11 +87,10 @@ def list_products(
         select(BlindboxProduct, Category)
         .join(Category, Category.id == BlindboxProduct.category_id)
         .where(BlindboxProduct.status == "active")
-        .order_by(BlindboxProduct.created_at.desc())
-        .limit(limit)
-        .offset(offset)
     )
     rows = result.all()
+    rows.sort(key=lambda row: (_display_order(row[0]), row[0].title))
+    rows = rows[offset : offset + limit]
     output = []
     for product, category in rows:
         skus = db.execute(select(BlindboxSku).where(BlindboxSku.product_id == product.id)).scalars().all()

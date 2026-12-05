@@ -67,12 +67,14 @@ type MarketProduct = {
 type BlindboxBox = {
   id: string
   skuId: string
+  skus: { id: string; label: string; price: number }[]
   name: string
   price: number
   stock: number
   range: [number, number]
   options: string[]
   image: string
+  gallery: string[]
   items: [number, string][]
   description: string
   series: string
@@ -127,11 +129,13 @@ function imageOf(url: string | null | undefined): string {
 }
 
 function defaultOdds(title: string): [number, string][] {
+  // Fallback only: the API discloses the real mix of different 2hand product
+  // groups. These are product tiers, never condition grades of one product.
   return [
-    [40, `${title} · Phân hạng phổ thông`],
-    [30, `${title} · Phân hạng tuyển chọn`],
-    [20, `${title} · Phân hạng hiếm`],
-    [10, `${title} · Phân hạng sưu tầm`],
+    [40, `${title} · Nhóm phổ biến`],
+    [30, `${title} · Nhóm tuyển chọn`],
+    [20, `${title} · Nhóm hiếm`],
+    [10, `${title} · Nhóm sưu tầm`],
   ]
 }
 
@@ -168,22 +172,42 @@ function mapMarketProduct(product: RecommerceProduct): MarketProduct {
 }
 
 function mapBlindbox(product: BlindboxProduct): BlindboxBox {
-  const sku = product.skus?.[0]
+  const activeSkus = (product.skus ?? []).filter((sku) => sku.status === 'active')
+  const sku = activeSkus[0]
   const price = sku?.price_minor ?? 0
   const disclosure = product.randomness_disclosure ?? null
+  const rawGallery = disclosure?.gallery
+  const gallery = Array.isArray(rawGallery)
+    ? rawGallery.map((url) => imageOf(String(url)))
+    : []
   const image = imageOf(
     (disclosure?.image_url as string | undefined) ??
-      (disclosure?.image as string | undefined),
+      (disclosure?.image as string | undefined) ??
+      gallery[0],
   )
+  const rawRange = disclosure?.value_range_minor
+  const range: [number, number] =
+    Array.isArray(rawRange) && rawRange.length === 2
+      ? [Number(rawRange[0]), Number(rawRange[1])]
+      : [price, Math.max(price, Math.round(price * 1.8))]
+  const options = activeSkus
+    .map((item) => item.variant_label)
+    .filter((label): label is string => Boolean(label))
   return {
     id: product.id,
     skuId: sku?.id ?? '',
+    skus: activeSkus.map((item) => ({
+      id: item.id,
+      label: item.variant_label ?? '',
+      price: item.price_minor,
+    })),
     name: product.title,
     price,
     stock: sku?.available_quantity ?? 0,
-    range: [price, Math.max(price, Math.round(price * 1.8))],
-    options: [],
+    range,
+    options,
     image,
+    gallery: gallery.length ? gallery : [image],
     items: parseOdds(disclosure, product.title),
     description: product.description,
     series: product.series_name ?? product.category_name ?? 'H2H Curated',
@@ -279,7 +303,11 @@ export default function Showcase({journal}: {journal:ReactNode}){
       const [catRes,p1,p2,bb1,bb2,au1,au2,roomRes]=results
       if(catRes.status==='fulfilled') setCategories(catRes.value.items)
       if(p1.status==='fulfilled') setMarket([...p1.value.items,...(p2.status==='fulfilled'?p2.value.items:[])].map(mapMarketProduct))
-      if(bb1.status==='fulfilled') setBoxes([...bb1.value.items,...(bb2.status==='fulfilled'?bb2.value.items:[])].map(mapBlindbox))
+      if(bb1.status==='fulfilled'){
+        const raw=[...bb1.value.items,...(bb2.status==='fulfilled'?bb2.value.items:[])]
+        raw.sort((a,b)=>Number((a.randomness_disclosure?.display_order as number|undefined)??999)-Number((b.randomness_disclosure?.display_order as number|undefined)??999))
+        setBoxes(raw.map(mapBlindbox))
+      }
       if(au1.status==='fulfilled') setAuctions([...au1.value.items,...(au2.status==='fulfilled'?au2.value.items:[])])
       if(roomRes.status==='fulfilled') setRooms(roomRes.value.items)
       setLoading(false)
@@ -355,6 +383,8 @@ export default function Showcase({journal}: {journal:ReactNode}){
   const range=currentBox?.range ?? [0,0]
   const boxItems=currentBox?.items ?? []
   const samplePhoto=currentBox?.image ?? FALLBACK_IMAGE
+  const boxGallery=currentBox?.gallery?.length?currentBox.gallery:[samplePhoto]
+  const photoTabs=boxGallery.length>1?['Hộp niêm phong','Xem mẫu sản phẩm']:[]
   const name=currentProduct?.title ?? 'Sản phẩm'
   const usedPrice=currentProduct?.price ?? 0
   const remaining=entry===null?0:Math.max(entry*10,500000)
@@ -411,8 +441,10 @@ export default function Showcase({journal}: {journal:ReactNode}){
     if(!requireAuth()||!currentBox) return
     try{
       setBusy(true)
+      const sku=currentBox.skus.find(item=>item.label===size)??currentBox.skus[0]
+      if(!sku) throw new Error('Hộp chưa có SKU khả dụng.')
       const session=await createBlindboxCart()
-      await addBlindboxCartItem(session.cart_id,session.guest_token,{sku_id:currentBox.skuId,quantity:1})
+      await addBlindboxCartItem(session.cart_id,session.guest_token,{sku_id:sku.id,quantity:1})
       setCart(cart+1)
       notify(`Đã thêm ${boxName}${size?' · '+size:''} vào giỏ.`)
     }catch(reason){
@@ -526,8 +558,10 @@ export default function Showcase({journal}: {journal:ReactNode}){
       setBusy(true)
       if(mode==='box'){
         if(!currentBox) throw new Error('Chưa chọn Blindbox.')
+        const sku=currentBox.skus.find(item=>item.label===size)??currentBox.skus[0]
+        if(!sku) throw new Error('Hộp chưa có SKU khả dụng.')
         const session=await createBlindboxCart()
-        await addBlindboxCartItem(session.cart_id,session.guest_token,{sku_id:currentBox.skuId,quantity:1})
+        await addBlindboxCartItem(session.cart_id,session.guest_token,{sku_id:sku.id,quantity:1})
         const order=await checkoutBlindbox(token,{cart_id:session.cart_id,guest_token:session.guest_token,shipping_address:shipping,payment_method:paymentMethod})
         if(paymentMethod==='wallet'){
           await payBlindboxWithWallet(token,order.order_id)
@@ -610,7 +644,7 @@ export default function Showcase({journal}: {journal:ReactNode}){
         </>}
         {view===0&&<><Title eyebrow="H²H / BRAND GUIDE" title="Bộ nhận diện thương hiệu" desc="Logo, màu sắc, kiểu chữ và các cấu phần đặc trưng của Hype2Hand."/><div className="grid gap-3 @3xl:grid-cols-3">{['Nền sáng','Nền tối','Biểu tượng ứng dụng'].map((t,i)=><div key={t} className={`rounded-xl border border-ink/15 p-5 ${i===1?'bg-ink text-paper':'bg-sand'}`}><p className="mb-5 text-sm">{t}</p>{i===2?<Mark large/>:<Logo/>}</div>)}</div><h2 className="mt-8 mb-4 font-display text-2xl font-extrabold">Bảng màu 60 / 30 / 10</h2><div className="grid grid-cols-2 gap-3 @4xl:grid-cols-5">{colors.map(([n,c,g])=><div key={n} className={`${card} overflow-hidden`}><div className="h-16" style={{backgroundColor:c}}/><div className="p-3"><b className="text-sm">{n}</b><p className="font-mono text-sm">{c}</p><p className="text-sm text-muted">{g}</p></div></div>)}</div><div className={`${card} mt-6 space-y-3 p-5`}><p className="text-sm">Tương phản trên nền kem: Navy Slate ≥ 7:1 (AAA); Rust Orange và Verified Emerald ≥ 4,5:1 (AA).</p><p className="font-display text-4xl font-extrabold">Plus Jakarta Sans · Tiêu đề</p><p>Be Vietnam Pro · Nội dung và điều khiển</p><p className="font-mono">JetBrains Mono · 299.000₫ · 03:15</p></div><div className="my-5 flex flex-wrap gap-2">{['✓ Hype2Hand Curated','✓ Verified User Listing','Cond 9/10','Dài 68 × Rộng 56 cm','+20s Anti-sniping','🎁 Free Session Pass'].map((t,i)=><span key={t} className={`${tag} ${i===0?'bg-rust text-paper':i===1?'bg-verified text-paper':i===4?'bg-ink text-live':'bg-sand'}`}>{t}</span>)}</div>{boxCards}<div className={`${card} mt-4 p-5`}><b>Ví Hype2Hand · {money(balance)}</b><p className="mt-2 text-sm">Cọc 50.000₫ → Sức mua 500.000₫</p><meter className="mt-2 w-full" min={0} max={100} value={58}>58%</meter><Button onClick={()=>go(3)}>Xem bảng điều khiển đấu giá</Button></div></>}
         {view===2&&<><div className="mb-6 rounded-xl bg-ink p-6 text-paper"><p className="font-mono text-sm tracking-widest text-live">H²H MARKET / BLINDBOX 2HAND</p><h1 className="mt-2 font-display text-4xl font-extrabold">Blindbox 2Hand</h1><p className="mt-3 text-sm">Chọn một hộp để xem giá và tỷ lệ nhận từng nhóm vật phẩm.</p></div><p className="mb-3 text-sm text-muted">{boxes.length} hộp tuyển chọn</p>{boxCards}</>}
-        {view===8&&<><div className="mb-4"><Button onClick={()=>go(2)}>← Xem tất cả Blindbox</Button></div><Title eyebrow="CỬA HÀNG / BLINDBOX 2HAND" title={`H2H Curated ${boxName} Blindbox`}/><div className="grid gap-6 @4xl:grid-cols-2"><div><Photo src={photo===0?samplePhoto:samplePhoto} alt={boxName}/><div className="mt-3 flex flex-wrap gap-2">{(currentBox?.options??[]).map((t,i)=><Button key={t} onClick={()=>setPhoto(i)}>{t}</Button>)}</div><details className={`${card} mt-3 p-4`}><summary className="min-h-11 cursor-pointer">Thẻ kiểm định & vệ sinh</summary><p className="text-sm">H²H / LÔ 01 · Kiểm tra bề mặt, số đo thực tế và vệ sinh trước khi niêm phong.</p></details></div><div><span className={`${tag} bg-rust text-paper`}>✓ Hype2Hand Curated</span><p className="my-3 font-mono text-4xl font-semibold text-rust">{money(boxPrice)}</p><p className="text-sm">Giá trị tham khảo {money(range[0])} – {money(range[1])} · Còn {stock} hộp</p><div className="my-4 flex gap-2">{currentBox?.options?.map(s=><Button key={s} primary={size===s} onClick={()=>setSize(s)}>{s}</Button>)}</div><div className={`${card} p-4`}><h2 className="font-display font-extrabold">Tỷ lệ trúng vật phẩm</h2><p className="mt-1 text-sm text-muted">Mỗi hộp có một vật phẩm. Tổng tỷ lệ: 100%.</p>{boxItems.map(([percent,t])=><div key={t} className="flex justify-between gap-3 border-b border-ink/10 py-2 text-sm"><span>{t}</span><b className="font-mono">{percent}%</b></div>)}</div><div className="my-4 rounded-lg bg-[#e4f1e9] p-4 text-sm text-[#145d45]"><Gift className="mb-2" size={18}/><b>+01 Free Session Pass · 0₫ tiền cọc</b><p className="mt-1">Chưa hợp size hoặc gu? Đăng lại lên sàn trong một lần bấm.</p></div><div className="flex flex-wrap gap-2"><Button primary disabled={busy} onClick={()=>buy('box')}>Mua ngay · {money(boxPrice)}</Button><Button disabled={busy} onClick={()=>{void addBoxToCart()}}>Thêm vào giỏ</Button></div><p className="mt-3 text-sm text-muted">Hoàn tiền 100% trong 7 ngày nếu phát hiện lỗi rách hoặc ố không đúng mô tả.</p></div></div></>}
+        {view===8&&<><div className="mb-4"><Button onClick={()=>go(2)}>← Xem tất cả Blindbox</Button></div><Title eyebrow="CỬA HÀNG / BLINDBOX 2HAND" title={`H2H Curated ${boxName} Blindbox`}/><div className="grid gap-6 @4xl:grid-cols-2"><div><Photo src={boxGallery[Math.min(photo,boxGallery.length-1)]??samplePhoto} alt={boxName}/>{photoTabs.length>0&&<div className="mt-3 flex flex-wrap gap-2">{photoTabs.map((t,i)=><Button key={t} primary={photo===i} onClick={()=>setPhoto(i)}>{t}</Button>)}</div>}<details className={`${card} mt-3 p-4`}><summary className="min-h-11 cursor-pointer">Thẻ kiểm định & vệ sinh</summary><p className="text-sm">H²H / LÔ 01 · Kiểm tra bề mặt, số đo thực tế, ghi nhận khuyết điểm và vệ sinh trước khi niêm phong. Món bên trong là đồ 2hand đã qua sử dụng, không phải hàng nguyên seal.</p></details></div><div><span className={`${tag} bg-rust text-paper`}>✓ Hype2Hand Curated</span><p className="my-3 font-mono text-4xl font-semibold text-rust">{money(boxPrice)}</p><p className="text-sm">Giá trị tham khảo {money(range[0])} – {money(range[1])} · Còn {stock} hộp</p>{currentBox?.options?.length?<div className="my-4 flex gap-2">{currentBox.options.map(s=><Button key={s} primary={size===s} onClick={()=>setSize(s)}>{s}</Button>)}</div>:null}<div className={`${card} p-4`}><h2 className="font-display font-extrabold">Tỷ lệ trúng vật phẩm</h2><p className="mt-1 text-sm text-muted">Mỗi hộp có một món 2hand khác nhau. Tổng tỷ lệ: 100%.</p>{boxItems.map(([percent,t])=><div key={t} className="flex justify-between gap-3 border-b border-ink/10 py-2 text-sm"><span>{t}</span><b className="font-mono">{percent}%</b></div>)}</div><div className="my-4 rounded-lg bg-[#e4f1e9] p-4 text-sm text-[#145d45]"><Gift className="mb-2" size={18}/><b>+01 Free Session Pass · 0₫ tiền cọc</b><p className="mt-1">Chưa hợp size hoặc gu? Đăng lại lên sàn trong một lần bấm.</p></div><div className="flex flex-wrap gap-2"><Button primary disabled={busy} onClick={()=>buy('box')}>Mua ngay · {money(boxPrice)}</Button><Button disabled={busy} onClick={()=>{void addBoxToCart()}}>Thêm vào giỏ</Button></div><p className="mt-3 text-sm text-muted">Hoàn tiền 100% trong 7 ngày nếu phát hiện lỗi rách hoặc ố không đúng mô tả.</p></div></div></>}
         {view===3&&<><Title eyebrow="C2C / PHÒNG ĐẤU GIÁ" title="Phòng đấu giá tuyển chọn" desc="Đấu giá theo thời gian thực trên thiết bị này · Không video, không chat."/><div className="mb-4 grid grid-cols-3 gap-2 @3xl:grid-cols-6">{(room?.lots??[]).map((lot)=><div key={lot.room_lot_id} className={`rounded-lg p-3 text-sm ${lot.status==='bidding'?'bg-rust text-paper':'bg-sand'}`}><b>Lot #{lot.position}</b><span className="block text-xs">{lot.status==='sold'?`Đã chốt ${money(lot.current_bid_minor??lot.minimum_bid_minor)}`:lot.status==='bidding'?'Đang đấu':'Sắp lên'}</span></div>)}</div><div className="mb-4 flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-semibold text-[#145d45]">● {room?.title ?? 'Phòng đấu giá'} · {room?.status==='live'?'Đang diễn ra':'Sắp mở'}</span><Button primary onClick={()=>setGate(true)}><Ticket size={17}/>{entry===null?'Mở cổng vé':'Quản lý vé phiên'}</Button></div><div className="grid gap-5 @4xl:grid-cols-2"><div><Photo src={activeLot?.image_url ?? imageOf(market[source?1:0]?.image)} alt={activeLot?.title ?? 'Lot đấu giá'}/><div className="my-3 flex flex-wrap gap-2"><Button primary={!source} onClick={()=>setSource(false)}>Nguồn H²H</Button><Button primary={source} onClick={()=>setSource(true)}>Tin người dùng</Button></div><span className={`${tag} ${source?'bg-verified':'bg-rust'} text-paper`}>✓ {source?'Verified User Listing':'Hype2Hand Curated'}</span><h2 className="mt-3 font-display text-2xl font-extrabold">{activeLot?.title ?? 'Chưa có lot đang mở'}</h2><p className="mt-2 text-sm">{activeLot?.description ?? 'Phòng đấu giá sẽ mở khi có lot được duyệt.'}</p>{!source&&<><p className="mt-3 font-mono text-sm">Cond {conditionLabel(activeLot?.condition_code ?? 'used_good')} · Đã kiểm định bởi H²H</p><details className={`${card} mt-3 p-3`}><summary className="min-h-11 cursor-pointer">Chi tiết hao mòn</summary><p className="text-sm">Tình trạng và khuyết điểm được ghi nhận trong hồ sơ kiểm định của lot.</p></details></>}</div><div className="rounded-xl bg-ink p-4 text-paper @4xl:p-6"><div className="flex flex-wrap gap-2"><Button onClick={()=>{setPreview(true);setSeconds(30);setAnti(false)}}>LOT_PREVIEW</Button><Button onClick={()=>{setPreview(false);setSeconds(195);setAnti(false)}}>LOT_BIDDING</Button></div><div className="mt-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm">{preview?'Xem thông số':'Giá dẫn đầu'}</p><p className="font-mono text-3xl font-semibold">{money(bid)}</p><p className="text-sm">{leading?'Bạn đang dẫn đầu':'Người dẫn đầu hiện tại'}</p></div><p className="font-mono text-4xl font-semibold text-live tabular-nums">{String(Math.floor(seconds/60)).padStart(2,'0')}:{String(seconds%60).padStart(2,'0')}</p></div>{anti&&<p role="status" className="mt-2 flex items-center gap-1 text-sm text-live"><Zap size={16}/> Anti-sniping +20s kích hoạt!</p>}<p className="mt-3 text-sm">Bước giá tối thiểu: {money(activeLot?.minimum_bid_minor?Math.round(activeLot.minimum_bid_minor/10):20000)}</p><div className="my-3 flex flex-wrap gap-2">{[20000,50000].map(n=><Button key={n} primary disabled={!canBid} onClick={()=>{void bidNow(n)}}>+{money(n)} → {money(bid+n)}</Button>)}</div><p className="mt-3 text-sm">Không rút lại giá đã đặt. Hệ thống chặn trùng IP/thiết bị và ghi nhận mọi lần trả giá.</p><div className="my-4 rounded-lg bg-white/10 p-3"><b className="text-sm">Hạn mức sức mua</b><p className="mt-2 text-sm">Cọc phiên: {money(entry??0)} · Sức mua: {money(remaining)}</p><p className="text-sm">Khóa khi thắng (10%): {money(leading?Math.round(bid/10):0)}</p><meter className="my-2 w-full" min={0} max={Math.max(1,remaining)} value={leading?bid:0}/><Button disabled={busy} onClick={()=>{void topUp()}}>+ Nạp thêm 100.000₫</Button></div><h3 className="font-display font-bold">Lịch sử trả giá</h3><ul className="my-2 max-h-44 overflow-auto font-mono text-sm">{feed.map((b,i)=><li key={`${b.time}-${i}`} className="flex flex-wrap justify-between gap-1 border-b border-white/15 py-2"><span>{b.time}</span><span>{b.who}</span><b>{money(b.amount)}</b></li>)}</ul><div className="flex flex-wrap gap-2"><Button onClick={()=>buy('auction')}>Xem tất toán</Button><Button disabled={entry===null||leading||room?.status!=='completed'} onClick={async()=>{if(!requireAuth()||!room)return;try{setBusy(true);const result=await refundAuctionRoomEntry(token,room.room_id);await refreshWallet();setRefund(result.refunded_minor||(result.idempotent?(entry??0):0));setEntry(null);go(5);notify(result.idempotent?'Cọc đã được hoàn trước đó.':'Đã hoàn cọc về Ví H²H.')}catch(reason){notify(reason instanceof Error?reason.message:'Không thể hoàn cọc.')}finally{setBusy(false)}}}>Kết phiên · Không thắng</Button></div></div></div></>}
         {view===4&&<><Title eyebrow="THANH TOÁN / BẢO VỆ ĐƠN" title="Thanh toán an toàn" desc="Xác nhận thông tin giao hàng và phương thức thanh toán."/><div className="mb-5 flex flex-wrap gap-2">{([['box','Đơn Blindbox B2C'],['auction','Đơn thắng đấu giá'],['used','Đơn đồ cũ']] as const).map(([m,t])=><Button key={m} primary={mode===m} onClick={()=>setMode(m)}>{t}</Button>)}</div><form className="grid gap-5 @4xl:grid-cols-[1fr_.65fr]" onSubmit={submitCheckout}><div className={`${card} space-y-4 p-5`}><h2 className="font-display text-xl font-extrabold">Thông tin giao hàng</h2>{[['Họ và tên','text'],['Số điện thoại','tel'],['Địa chỉ nhận hàng','text']].map(([t,type])=><label key={t} className="block text-sm font-semibold">{t}<input required name={t} type={type} className="mt-1 block min-h-11 w-full rounded border border-ink/25 px-3 font-normal" placeholder={t}/></label>)}<fieldset><legend className="mb-2 font-display font-bold">Phương thức thanh toán</legend>{['Ví Hype2Hand','VietQR','MoMo / ZaloPay','Thẻ tín dụng / ghi nợ','Mua trước trả sau (BNPL)','COD'].map(t=><label key={t} className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" name="method" checked={method===t} onChange={()=>setMethod(t)}/>{t}</label>)}</fieldset></div><div className={`${card} h-fit space-y-3 bg-sand p-5`}><h2 className="font-display text-xl font-extrabold">Tóm tắt đơn hàng</h2><p className="text-sm">{mode==='box'?`${boxName}${size?' · '+size:''}`:mode==='auction'?(activeLot?.title??'Lot đấu giá'):name}</p><p className="font-mono text-sm">{money(lotTotal)} + 25.000₫ vận chuyển</p>{mode==='auction'&&<p className="text-sm">Khấu trừ cọc 10%: −{money(locked)}. Thanh toán 90% còn lại trong 24 giờ để không mất cọc đã khóa.</p>}<div className="rounded-lg bg-[#e4f1e9] p-3 text-sm text-[#145d45]"><ShieldCheck size={20}/><b>Escrow 48h & cọc hai đầu</b><p className="mt-1">Tiền được giữ 48 giờ sau khi nhận hàng để đối chiếu tình trạng và số đo. Khi giải ngân, phí sàn 5%–8%.</p></div><p className="font-mono text-2xl font-semibold">{money(total)}</p><Button primary type="submit" disabled={busy}>Xác nhận đơn hàng <ArrowRight size={16}/></Button></div></form><TrustAndPolicies/></>}
         {view===5&&<><Title eyebrow="SAU MUA / VÍ H²H" title={done?'Đặt hàng thành công':'Ví và vòng đời món đồ'} desc={done?'Đơn hàng đã được ghi nhận và sẽ được xử lý.':'Quản lý vé, hoàn cọc và đăng lại món đồ.'}/><div className="grid gap-4 @3xl:grid-cols-2"><div className="rounded-xl bg-ink p-5 text-paper"><Wallet className="mb-3 text-live"/><b>Ví Hype2Hand</b><p className="my-3 font-mono text-4xl">{money(balance)}</p><p className="text-sm">{passes} vé miễn phí · {done&&mode==='box'?'+01 Free Session Pass đã kích hoạt':'Số dư khả dụng'}</p></div><div className={`${card} p-5`}><ShieldCheck className="mb-3 text-verified"/><b>{refund?`Đã hoàn 100% tiền cọc (${money(refund)}) về Ví Hype2Hand`:'Hoàn cọc khi không thắng'}</b><p className="my-3 text-sm">{refund?'Bạn có thể dùng số dư để mua Blindbox hoặc rút về ngân hàng.':'Vào phòng đấu giá, đặt cọc và chọn kết phiên không thắng để xem hoàn cọc.'}</p><div className="flex flex-wrap gap-2"><Button onClick={()=>go(2)}>Dùng mua Blindbox</Button><Button disabled={!refund||balance<refund} onClick={async()=>{if(!requireAuth())return;try{const wallet=await withdrawWallet(token,refund);setBalance(wallet.balance_minor);setRefund(0);notify('Đã rút tiền hoàn cọc, phí 0₫.')}catch(reason){notify(reason instanceof Error?reason.message:'Không thể rút tiền.')}}}>Rút về ngân hàng · 0₫ phí</Button></div></div></div><div className={`${card} mt-5 p-5`}><h2 className="font-display text-xl font-extrabold">Lịch sử mở hộp B2C</h2><p className="my-3 text-sm">Món gần nhất · {market[0]?.title ?? 'Đồ cũ'} · Cond {market[0]?.condition ?? '9/10'}</p><Button primary disabled={listed||busy} onClick={()=>{void requestSellerOnboarding()}}>{listed?<Check size={17}/>:<Plus size={17}/>} {listed?'Hồ sơ người bán đã gửi':'Đăng bán món này'}</Button><p className="mt-3 text-sm text-rust">✓ Hype2Hand Curated</p></div></>}

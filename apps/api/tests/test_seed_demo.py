@@ -44,7 +44,7 @@ def test_seed_demo_is_idempotent(db):
     first_room_changes = seed_auction_rooms(db)
     db.commit()
 
-    assert first_blindbox_changes >= 200
+    assert first_blindbox_changes >= 5
     assert first_auction_changes >= 200
     assert first_shopping_changes >= 200
     assert first_room_changes == 5
@@ -68,23 +68,33 @@ def test_seed_demo_is_idempotent(db):
     products = db.execute(select(BlindboxProduct).where(BlindboxProduct.status == "active")).scalars().all()
     skus = db.execute(select(BlindboxSku)).scalars().all()
     inventories = db.execute(select(ShopInventory)).scalars().all()
-    assert len(products) == 200
-    assert len(skus) == 200
-    assert len(inventories) == 200
+    assert len(products) == 5
+    assert len(skus) == 7
+    assert len(inventories) == 7
 
-    for category in active_categories:
-        per_category = [p for p in products if p.category_id == category.id]
-        assert len(per_category) == 20
-
-    for sku in skus:
-        assert sku.sku_code.startswith("H2H-REL-")
-
+    # Each box is a themed set of *different* 2hand product groups, not four
+    # condition grades of the same product.
     for product in products:
         disclosure = product.randomness_disclosure or {}
-        for key in ("condition_grade", "sanitization", "upcycled_ratio", "card_set"):
+        for key in ("item_condition", "sanitization", "upcycled_ratio", "card_set", "value_range_minor", "contents", "gallery"):
             assert key in disclosure and disclosure[key]
+        contents = disclosure["contents"]
+        assert len(contents) >= 3
+        assert sum(int(item["percent"]) for item in contents) == 100
+        assert all("Phân hạng" not in str(item["label"]) for item in contents)
+        assert len({str(item["label"]) for item in contents}) == len(contents)
 
-    assert any("Giày Sneaker" in product.title for product in products)
+    for sku in skus:
+        assert sku.sku_code.startswith("H2H-CUR-")
+
+    assert any("Sneaker" in product.title for product in products)
+    assert {product.title for product in products} == {
+        "Streetwear & Vintage",
+        "Công nghệ Retro",
+        "Sưu tầm Độc bản",
+        "Sneaker Cổ Điển",
+        "Công nghệ Hiện đại",
+    }
 
     assert len(db.execute(select(AuctionListing)).scalars().all()) == 200
     assert len(db.execute(select(AuctionSession)).scalars().all()) == 200
@@ -147,7 +157,7 @@ def test_seed_demo_preserves_legacy_fk_and_archives_old_items(db):
     assert legacy_product.status == "archived"
 
     active_products = db.execute(select(BlindboxProduct).where(BlindboxProduct.status == "active")).scalars().all()
-    assert len(active_products) == 200
+    assert len(active_products) == 5
     assert seed_blindboxes(db) == 0
 
 def test_seed_shopping_products(db):
@@ -163,11 +173,11 @@ def test_seed_shopping_products(db):
     assert len(active_categories) == 10
 
     products = db.execute(select(BlindboxProduct).where(BlindboxProduct.status == "active")).scalars().all()
-    assert len(products) == 200
+    assert len(products) == 5
 
     for product in products:
         disclosure = product.randomness_disclosure or {}
-        for key in ("condition_grade", "sanitization", "upcycled_ratio", "card_set"):
+        for key in ("item_condition", "sanitization", "upcycled_ratio", "card_set"):
             assert key in disclosure and disclosure[key]
 
     # Assert 200 products across the shopping categories with three gallery images each.

@@ -267,6 +267,102 @@ CATALOG_DATA: list[dict[str, object]] = [
 ]
 
 
+# Curated Blindbox 2Hand themes. Instead of one product with four condition
+# grades, every box discloses odds across *different pre-loved product groups*
+# (the model used by the Hype2Hand reference prototype). The 200 catalog items
+# stay in the shopping pool; these five boxes are the Blindbox storefront.
+BLINDBOX_BOXES: list[dict[str, object]] = [
+    {
+        "slug": "h2h-curated-streetwear-vintage",
+        "title": "Streetwear & Vintage",
+        "category_slug": "thoi-trang-vintage",
+        "series_name": "Tủ Đồ 2Hand Tuyển Chọn",
+        "price_minor": 299000,
+        "value_range_minor": (450000, 900000),
+        "stock": 14,
+        "options": ["Form M–L", "Form L–XL"],
+        "gallery_titles": [
+            "Áo Khoác Gió Track Jacket Retro",
+            "Áo Hoodie Streetwear Wash Bạc Tự Nhiên",
+        ],
+        "contents": [
+            (40, "Áo khoác gió / Bomber Vintage · Cond ≥ 8.5"),
+            (30, "Hoodie / Sweatshirt thương hiệu"),
+            (20, "Sơ mi Flannel / Denim dày"),
+            (10, "Jacket Limited · Cond 9.5"),
+        ],
+    },
+    {
+        "slug": "h2h-curated-cong-nghe-retro",
+        "title": "Công nghệ Retro",
+        "category_slug": "cong-nghe-retro",
+        "series_name": "Mạch Điện Thập Niên 90",
+        "price_minor": 399000,
+        "value_range_minor": (480000, 950000),
+        "stock": 8,
+        "options": [],
+        "gallery_titles": ["Máy Ảnh Film Point-and-Shoot Cũ Tuyển"],
+        "contents": [
+            (45, "Máy ảnh film 35mm"),
+            (30, "Máy nghe nhạc MP3 bỏ túi"),
+            (15, "Radio FM mini"),
+            (10, "Máy cassette cầm tay"),
+        ],
+    },
+    {
+        "slug": "h2h-curated-suu-tam-doc-ban",
+        "title": "Sưu tầm Độc bản",
+        "category_slug": "ky-vat-qua-tai-sinh",
+        "series_name": "Kỷ Vật & Năng Lượng Tái Sinh",
+        "price_minor": 349000,
+        "value_range_minor": (420000, 800000),
+        "stock": 6,
+        "options": [],
+        "gallery_titles": ["Đồng Hồ Kim Mặt Vuông Dây Da Cũ"],
+        "contents": [
+            (35, "Đồng hồ đeo tay vintage"),
+            (30, "Mô hình xe kim loại"),
+            (25, "Bộ huy hiệu tráng men"),
+            (10, "Tượng mini phiên bản giới hạn"),
+        ],
+    },
+    {
+        "slug": "h2h-curated-sneaker-co-dien",
+        "title": "Sneaker Cổ Điển",
+        "category_slug": "thoi-trang-vintage",
+        "series_name": "Tủ Đồ 2Hand Tuyển Chọn",
+        "price_minor": 379000,
+        "value_range_minor": (480000, 880000),
+        "stock": 9,
+        "options": ["Size EU 38–40", "Size EU 41–43"],
+        "gallery_titles": ["Giày Sneaker Canvas Secondhand Tuyển Chọn"],
+        "contents": [
+            (40, "Sneaker canvas cổ thấp"),
+            (30, "Sneaker da phối màu"),
+            (20, "Sneaker runner retro"),
+            (10, "Sneaker cổ cao phối màu hiếm"),
+        ],
+    },
+    {
+        "slug": "h2h-curated-cong-nghe-hien-dai",
+        "title": "Công nghệ Hiện đại",
+        "category_slug": "cong-nghe-retro",
+        "series_name": "Mạch Điện Thập Niên 90",
+        "price_minor": 359000,
+        "value_range_minor": (420000, 790000),
+        "stock": 10,
+        "options": [],
+        "gallery_titles": ["Chuột Bi Lăn & Phím Cơ Cổ Phục Hồi"],
+        "contents": [
+            (40, "Chuột không dây"),
+            (30, "Hub USB‑C đa cổng"),
+            (20, "Tai nghe Bluetooth"),
+            (10, "Bàn phím cơ mini"),
+        ],
+    },
+]
+
+
 def _condition_grade_label(condition_pct: int) -> str:
     if condition_pct >= 94:
         return "Grade S - Gần như mới"
@@ -469,124 +565,158 @@ def product_gallery(
     return [fallback, "/images/collection-accessories.png", "/images/hero-editorial.png"]
 
 
+def _archive_previous_blindbox_catalog(db: Session) -> int:
+    """Archive the old per-product Blindbox rows replaced by curated themes."""
+    changes = 0
+    # Select ids first: Postgres cannot DISTINCT over the JSON disclosure column.
+    product_ids = db.execute(
+        select(BlindboxSku.product_id)
+        .join(BlindboxProduct, BlindboxProduct.id == BlindboxSku.product_id)
+        .where(BlindboxSku.sku_code.like("H2H-REL-%"), BlindboxProduct.status == "active")
+        .distinct()
+    ).scalars().all()
+    products = db.execute(
+        select(BlindboxProduct).where(BlindboxProduct.id.in_(product_ids))
+    ).scalars().all()
+    for product in products:
+        product.status = "archived"
+        changes += 1
+    skus = db.execute(
+        select(BlindboxSku).where(
+            BlindboxSku.sku_code.like("H2H-REL-%"),
+            BlindboxSku.status == "active",
+        )
+    ).scalars().all()
+    for sku in skus:
+        sku.status = "archived"
+        changes += 1
+    if changes:
+        db.flush()
+    return changes
+
+
 def seed_blindboxes(db: Session) -> int:
-    """Idempotently seed 10 pre-loved/upcycled categories x 20 blindbox products = 200 items."""
+    """Idempotently seed the five curated Blindbox 2Hand themes."""
     count = _archive_legacy_demo_items(db)
+    count += _archive_previous_blindbox_catalog(db)
     brand = upsert_brand(db, "Hype2Hand ReLoved", "hype2hand-originals")
 
-    product_number = 0
-    for cat_idx, cat_spec in enumerate(CATALOG_DATA, start=1):
-        cat_slug = str(cat_spec["slug"])
+    catalog_by_slug = {str(spec["slug"]): spec for spec in CATALOG_DATA}
+
+    for box_index, box in enumerate(BLINDBOX_BOXES, start=1):
+        cat_slug = str(box["category_slug"])
+        cat_spec = catalog_by_slug[cat_slug]
         cat_name = str(cat_spec["name"])
-        series_name = str(cat_spec["series_name"])
+        series_name = str(box["series_name"])
         sanitization = str(cat_spec["sanitization"])
-        source_origin = str(cat_spec["source_origin"])
         upcycled_ratio = str(cat_spec["upcycled_ratio"])
-        base_price = int(cat_spec["base_price"])
-        items: list[tuple[str, str]] = cat_spec["items"]  # type: ignore[assignment]
-        # Two catalog editions per base item: 10 base items x 2 = 20 products per category.
-        editions = [
-            (item_slug, title, 0) for item_slug, title in items
-        ] + [
-            (f"{item_slug}-suu-tam", f"{title} · Bản sưu tầm", 1) for item_slug, title in items
-        ]
+        fallback_image = CATEGORY_IMAGES.get(cat_slug, "/images/collection-blindbox.png")
 
         category, cat_changed = upsert_category(db, cat_name, cat_slug, is_active=True)
         if cat_changed:
             count += 1
 
-        for item_idx, (item_slug, title, edition_idx) in enumerate(editions, start=1):
-            product_number += 1
-            condition_pct = 85 + ((cat_idx * 3 + item_idx * 5) % 14)  # 85% - 98%
-            grade_label = _condition_grade_label(condition_pct)
-            slug = f"{cat_slug}-{item_slug}-{product_number:03d}"
-            price_minor = base_price + ((item_idx - 1) % 5) * 15000 + edition_idx * 25000
-            stock = 6 + ((product_number + cat_idx) % 10)
-            sku_code = f"H2H-REL-{product_number:03d}"
+        gallery: list[str] = []
+        for title in box["gallery_titles"]:  # type: ignore[assignment]
+            candidate = product_gallery(str(title), cat_slug, fallback_image, offset=0, size=1)[0]
+            if candidate not in gallery:
+                gallery.append(candidate)
+        if not gallery:
+            gallery = [fallback_image]
 
-            description = (
-                f"{title} thuộc bộ sưu tập {series_name}. "
-                f"Nguồn gốc: {source_origin}. "
-                f"Quy trình xử lý: {sanitization}. "
-                f"Phân hạng độ mới kiểm định: {condition_pct}% ({grade_label}). "
-                "Đóng gói trong hộp giấy tái chế kraft có tem niêm phong kiểm định và kèm 01 thẻ sưu tầm ngẫu nhiên."
+        contents = [
+            {"percent": int(percent), "label": str(label)}
+            for percent, label in box["contents"]  # type: ignore[assignment]
+        ]
+        odds_text = " · ".join(f"{item['label']} {item['percent']}%" for item in contents)
+        description = (
+            f"Hộp bí ẩn {box['title']} gồm một món đồ 2hand đã kiểm định trong nhóm {series_name}. "
+            "Đây không phải hàng nguyên seal: mỗi hộp là một món đã qua sử dụng, được vệ sinh, "
+            "ghi nhận khuyết điểm và phân hạng tình trạng trước khi niêm phong hộp giấy tái chế. "
+            f"Tỷ lệ nhận từng nhóm vật phẩm: {odds_text}. "
+            "Kèm 01 Free Session Pass và 01 thẻ sưu tầm ngẫu nhiên."
+        )
+        value_range = box["value_range_minor"]  # type: ignore[assignment]
+        disclosure = {
+            "rule": "random pre-loved item from a disclosed group",
+            "duplicates_possible": True,
+            "allocation": "server-side",
+            "display_order": box_index,
+            "item_condition": "2hand đã kiểm định & vệ sinh",
+            "sanitization": sanitization,
+            "upcycled_ratio": upcycled_ratio,
+            "card_set": "H2H Lucky 64",
+            "image_url": gallery[0],
+            "gallery": gallery,
+            "value_range_minor": [int(value_range[0]), int(value_range[1])],
+            "contents": contents,
+        }
+
+        product = db.execute(
+            select(BlindboxProduct).where(BlindboxProduct.slug == str(box["slug"]))
+        ).scalar_one_or_none()
+        if product is None:
+            product = BlindboxProduct(
+                brand_id=brand.id,
+                category_id=category.id,
+                title=str(box["title"]),
+                slug=str(box["slug"]),
+                description=description,
+                series_name=series_name,
+                seal_condition="verified_sealed",
+                randomness_type="random",
+                duplicates_possible=True,
+                randomness_disclosure=disclosure,
+                status="active",
+                published_at=datetime.now(timezone.utc),
             )
-            disclosure = {
-                "rule": "random pre-loved & upcycled variant",
-                "duplicates_possible": True,
-                "allocation": "server-side",
-                "condition_grade": f"{condition_pct}% ({grade_label})",
-                "sanitization": sanitization,
-                "upcycled_ratio": upcycled_ratio,
-                "card_set": "H2H Lucky 64",
-                "image_url": product_gallery(
-                    title,
-                    cat_slug,
-                    CATEGORY_IMAGES.get(cat_slug, "/images/collection-blindbox.png"),
-                    offset=edition_idx,
-                    size=1,
-                )[0],
-                "contents": [
-                    {"percent": 40, "label": f"{title} · Phân hạng phổ thông"},
-                    {"percent": 30, "label": f"{title} · Phân hạng tuyển chọn"},
-                    {"percent": 20, "label": f"{title} · Phân hạng hiếm"},
-                    {"percent": 10, "label": f"{title} · Phân hạng sưu tầm"},
-                ],
+            db.add(product)
+            db.flush()
+            count += 1
+        else:
+            prod_changed = False
+            updates = {
+                "brand_id": brand.id,
+                "category_id": category.id,
+                "title": str(box["title"]),
+                "description": description,
+                "series_name": series_name,
+                "seal_condition": "verified_sealed",
+                "randomness_disclosure": disclosure,
+                "status": "active",
             }
-
-            product = db.execute(select(BlindboxProduct).where(BlindboxProduct.slug == slug)).scalar_one_or_none()
-            if product is None:
-                product = BlindboxProduct(
-                    brand_id=brand.id,
-                    category_id=category.id,
-                    title=title,
-                    slug=slug,
-                    description=description,
-                    series_name=series_name,
-                    seal_condition="verified_sealed",
-                    randomness_type="random",
-                    duplicates_possible=True,
-                    randomness_disclosure=disclosure,
-                    status="active",
-                    published_at=datetime.now(timezone.utc),
-                )
-                db.add(product)
+            for field, value in updates.items():
+                if getattr(product, field) != value:
+                    setattr(product, field, value)
+                    prod_changed = True
+            if prod_changed:
                 db.flush()
                 count += 1
-            else:
-                prod_changed = False
-                updates = {
-                    "brand_id": brand.id,
-                    "category_id": category.id,
-                    "title": title,
-                    "description": description,
-                    "series_name": series_name,
-                    "seal_condition": "verified_sealed",
-                    "randomness_disclosure": disclosure,
-                    "status": "active",
-                }
-                for field, value in updates.items():
-                    if getattr(product, field) != value:
-                        setattr(product, field, value)
-                        prod_changed = True
-                if prod_changed:
-                    db.flush()
-                    count += 1
 
-            variant_label = f"Độ mới {condition_pct}% · Hộp bí ẩn tái chế"
-            sku = db.execute(select(BlindboxSku).where(BlindboxSku.sku_code == sku_code)).scalar_one_or_none()
+        options = box["options"]  # type: ignore[assignment]
+        option_labels: list[str | None] = [str(label) for label in options] if options else [None]
+        for option_index, variant_label in enumerate(option_labels, start=1):
+            sku_code = f"H2H-CUR-{box_index:02d}-{option_index:02d}"
+            sku = db.execute(
+                select(BlindboxSku).where(BlindboxSku.sku_code == sku_code)
+            ).scalar_one_or_none()
             if sku is None:
                 sku = BlindboxSku(
                     product_id=product.id,
                     sku_code=sku_code,
                     variant_label=variant_label,
-                    price_minor=price_minor,
+                    price_minor=int(box["price_minor"]),
                     currency_code="VND",
                     status="active",
                 )
                 db.add(sku)
                 db.flush()
-                db.add(ShopInventory(sku_id=sku.id, on_hand_qty=stock, reserved_qty=0, version=0))
+                db.add(ShopInventory(
+                    sku_id=sku.id,
+                    on_hand_qty=int(box["stock"]),
+                    reserved_qty=0,
+                    version=0,
+                ))
                 count += 1
             else:
                 sku_changed = False
@@ -596,8 +726,8 @@ def seed_blindboxes(db: Session) -> int:
                 if sku.variant_label != variant_label:
                     sku.variant_label = variant_label
                     sku_changed = True
-                if sku.price_minor != price_minor:
-                    sku.price_minor = price_minor
+                if sku.price_minor != int(box["price_minor"]):
+                    sku.price_minor = int(box["price_minor"])
                     sku_changed = True
                 if sku.status != "active":
                     sku.status = "active"
@@ -606,7 +736,12 @@ def seed_blindboxes(db: Session) -> int:
                     db.flush()
                     count += 1
                 if db.get(ShopInventory, sku.id) is None:
-                    db.add(ShopInventory(sku_id=sku.id, on_hand_qty=stock, reserved_qty=0, version=0))
+                    db.add(ShopInventory(
+                        sku_id=sku.id,
+                        on_hand_qty=int(box["stock"]),
+                        reserved_qty=0,
+                        version=0,
+                    ))
                     count += 1
 
     return count
