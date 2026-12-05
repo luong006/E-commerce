@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -333,6 +336,13 @@ def _archive_legacy_demo_items(db: Session) -> int:
         .join(BlindboxSku, BlindboxSku.product_id == BlindboxProduct.id)
         .where(BlindboxSku.sku_code.in_(legacy_skus), BlindboxProduct.status == "active")
     ).scalars().all()
+    # Two older hand-written demo boxes live in the legacy `blindbox` category and
+    # have no real photo; archive them so the storefront only shows catalog items.
+    legacy_demo_slugs = ("midnight-collection-blindbox", "spring-garden-blindbox")
+    legacy_products += db.execute(
+        select(BlindboxProduct)
+        .where(BlindboxProduct.slug.in_(legacy_demo_slugs), BlindboxProduct.status == "active")
+    ).scalars().all()
     for prod in legacy_products:
         prod.status = "archived"
         changes += 1
@@ -354,6 +364,109 @@ CATEGORY_IMAGES: dict[str, str] = {
     "phu-kien-thu-cung-xanh": "/images/cat-pets.jpg",
     "ky-vat-qua-tai-sinh": "/images/cat-keepsake.jpg",
 }
+
+# Real product photos downloaded by scripts/fetch_product_images.py. The file is
+# optional so seeding still works on a fresh checkout that has not fetched media.
+PRODUCT_IMAGE_MANIFEST_PATH = Path(__file__).with_name("product_image_manifest.json")
+
+
+def _load_product_images() -> dict[str, list[str]]:
+    try:
+        payload = json.loads(PRODUCT_IMAGE_MANIFEST_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {
+        str(title): [str(url) for url in urls if url]
+        for title, urls in payload.items()
+        if isinstance(urls, list) and urls
+    }
+
+
+PRODUCT_IMAGES = _load_product_images()
+
+_CATEGORY_REAL_IMAGES: dict[str, list[str]] = {}
+
+# The 30 hand-written demo products use older descriptive titles; map them onto
+# the closest base catalog item so they also receive a matching real photo.
+DEMO_TITLE_TO_CATALOG: dict[str, str] = {
+    "Áo khoác denim thập niên 90": "Quần Jean Levi's Cũ Tuyển Dáng Suông",
+    "Sneaker canvas phối màu cũ": "Giày Sneaker Canvas Secondhand Tuyển Chọn",
+    "Sơ mi flannel vintage": "Áo Sơ Mi Flannel Kẻ Caro Mỹ Cũ",
+    "Túi patchwork denim tái sinh": "Túi Tote May Ghép Vải Jean Cũ",
+    "Tote canvas tái sử dụng": "Túi Đeo Chéo Messenger Bạt Xe Tải Cũ",
+    "Ví gập da tái chế": "Ví Gập Da Bò Thật Tái Chế Thủ Công",
+    "Mô hình xe sắt die-cast": "Hộp Xe Sắt Die-Cast Thập Niên 90",
+    "Robot biến hình đời cũ": "Mô Hình Robot Biến Hình Secondhand",
+    "Bộ xếp hình gỗ đã qua sử dụng": "Hộp Lego & Gạch Xếp Hình Đã Vệ Sinh",
+    "Nhẫn bạc 925 tái chế thủ công": "Nhẫn Bạc 925 Tái Chế Sài Gòn",
+    "Khuyên tai thủy tinh biển": "Khuyên Tai Thủy Tinh Biển Mài Mòn",
+    "Vòng tay xích xe đạp tái sinh": "Vòng Tay Xích Xe Đạp Mạ Titan",
+    "Máy nghe nhạc MP3 đời cũ": "Máy Nghe Nhạc MP3 & Walkman Cũ Đã Test",
+    "Máy ảnh compact film": "Máy Ảnh Film Point-and-Shoot Cũ Tuyển",
+    "Tay cầm game retro": "Tay Cầm Game Cổng Cổ Sưu Tầm",
+    "Đồng hồ cổ điển đã kiểm tra": "Đồng Hồ Kim Mặt Vuông Dây Da Cũ",
+    "Kính gọng kim loại vintage": "Kính Gọng Kim Loại Mảnh Retro Nhật",
+    "Đồng hồ điện tử retro": "Đồng Hồ Điện Tử Casio Vintage Phục Chế",
+    "Bình gốm decor tuyển chọn": "Lọ Hoa Thủy Tinh Chai Rượu Tái Chế",
+    "Đèn bàn từ gỗ tái sử dụng": "Đèn Ngủ Bàn Làm Từ Ống Đồng & Gỗ Cũ",
+    "Khay gỗ pallet thủ công": "Khay Đựng Trang Sức Gỗ Thông Pallet",
+    "Tuyển tập sách và album cũ": "Sách Văn Học Bìa Cũ In Trước Năm 2005",
+    "Đĩa than tuyển chọn": "Đĩa Than Vinyl 7-Inch Chọn Lọc",
+    "Máy cassette mini đã kiểm tra": "Máy Nghe Nhạc MP3 & Walkman Cũ Đã Test",
+    "Phụ kiện thú cưng từ vải tái chế": "Vòng Cổ Chó Mèo Vải Denim Tái Chế",
+    "Ổ nằm thú cưng ghép vải": "Thảm Nằm Chắp Vá Vải Len Dạ Tái Sinh",
+    "Dây dắt từ dây leo núi cũ": "Dây Dắt Chó Bện Dây Leo Núi Đã Kiểm Lực",
+    "Máy ảnh film compact vintage": "Máy Ảnh Film Point-and-Shoot Cũ Tuyển",
+    "Hộp nhạc gỗ cũ": "Hộp Thiếc Đựng Kỷ Vật Họa Tiết Sài Gòn Xưa",
+    "Khung ảnh gỗ thu hồi": "Khung Ảnh Gỗ Gụ Cũ Chạm Khắc Nhẹ",
+}
+
+
+def _base_catalog_title(title: str) -> str:
+    for suffix in (" · Bản tuyển chọn", " · Bản sưu tầm", " · Lô sưu tầm"):
+        if title.endswith(suffix):
+            return title[: -len(suffix)]
+    return title
+
+
+def _category_real_images(category_slug: str) -> list[str]:
+    if category_slug in _CATEGORY_REAL_IMAGES:
+        return _CATEGORY_REAL_IMAGES[category_slug]
+    images: list[str] = []
+    for cat_spec in CATALOG_DATA:
+        if str(cat_spec["slug"]) != category_slug:
+            continue
+        for _item_slug, title in cat_spec["items"]:  # type: ignore[assignment]
+            candidate = PRODUCT_IMAGES.get(str(title))
+            if candidate:
+                images = candidate
+                break
+        break
+    _CATEGORY_REAL_IMAGES[category_slug] = images
+    return images
+
+
+def product_gallery(
+    title: str,
+    category_slug: str,
+    fallback: str,
+    offset: int = 0,
+    size: int = 3,
+) -> list[str]:
+    """Return real product photos for a catalog title, rotating editions."""
+    lookup_title = DEMO_TITLE_TO_CATALOG.get(title, title)
+    images = PRODUCT_IMAGES.get(lookup_title) or PRODUCT_IMAGES.get(_base_catalog_title(lookup_title))
+    if not images:
+        images = _category_real_images(category_slug)
+    if images:
+        rotated = [images[(index + offset) % len(images)] for index in range(len(images))]
+        for extra in (fallback, "/images/collection-accessories.png", "/images/hero-editorial.png"):
+            if len(rotated) >= size:
+                break
+            if extra not in rotated:
+                rotated.append(extra)
+        return rotated[:size]
+    return [fallback, "/images/collection-accessories.png", "/images/hero-editorial.png"]
 
 
 def seed_blindboxes(db: Session) -> int:
@@ -406,7 +519,13 @@ def seed_blindboxes(db: Session) -> int:
                 "sanitization": sanitization,
                 "upcycled_ratio": upcycled_ratio,
                 "card_set": "H2H Lucky 64",
-                "image_url": CATEGORY_IMAGES.get(cat_slug, "/images/collection-blindbox.png"),
+                "image_url": product_gallery(
+                    title,
+                    cat_slug,
+                    CATEGORY_IMAGES.get(cat_slug, "/images/collection-blindbox.png"),
+                    offset=edition_idx,
+                    size=1,
+                )[0],
                 "contents": [
                     {"percent": 40, "label": f"{title} · Phân hạng phổ thông"},
                     {"percent": 30, "label": f"{title} · Phân hạng tuyển chọn"},
@@ -735,7 +854,12 @@ def seed_auctions(db: Session) -> int:
         if _upsert_listing_image(
             db,
             listing,
-            CATEGORY_IMAGES.get(str(item["category_slug"]), "/images/auction-hero-lot.png"),
+            product_gallery(
+                str(item["title"]),
+                str(item["category_slug"]),
+                CATEGORY_IMAGES.get(str(item["category_slug"]), "/images/auction-hero-lot.png"),
+                size=1,
+            )[0],
         ):
             count += 1
 
@@ -778,7 +902,13 @@ def seed_auctions(db: Session) -> int:
                     if _upsert_listing_image(
                         db,
                         existing,
-                        CATEGORY_IMAGES.get(str(cat_spec["slug"]), "/images/auction-hero-lot.png"),
+                        product_gallery(
+                            title,
+                            str(cat_spec["slug"]),
+                            CATEGORY_IMAGES.get(str(cat_spec["slug"]), "/images/auction-hero-lot.png"),
+                            offset=edition_idx,
+                            size=1,
+                        )[0],
                     ):
                         count += 1
                     continue
@@ -821,7 +951,13 @@ def seed_auctions(db: Session) -> int:
                 if _upsert_listing_image(
                     db,
                     listing,
-                    CATEGORY_IMAGES.get(str(cat_spec["slug"]), "/images/auction-hero-lot.png"),
+                    product_gallery(
+                        title,
+                        str(cat_spec["slug"]),
+                        CATEGORY_IMAGES.get(str(cat_spec["slug"]), "/images/auction-hero-lot.png"),
+                        offset=edition_idx,
+                        size=1,
+                    )[0],
                 ):
                     count += 1
                 db.add(AuctionSession(
@@ -852,8 +988,36 @@ def seed_auctions(db: Session) -> int:
     ).scalars().all()
     for listing in missing_images:
         category = db.get(Category, listing.category_id)
-        image_url = CATEGORY_IMAGES.get(category.slug, "/images/auction-hero-lot.png") if category else "/images/auction-hero-lot.png"
+        category_slug = category.slug if category else ""
+        image_url = product_gallery(
+            listing.title,
+            category_slug,
+            CATEGORY_IMAGES.get(category_slug, "/images/auction-hero-lot.png"),
+            size=1,
+        )[0]
         if _upsert_listing_image(db, listing, image_url):
+            count += 1
+
+    # Replace older category placeholders on seed-owned listings with real photos.
+    placeholder_images = db.execute(
+        select(ListingImage)
+        .where(ListingImage.sort_order == 0)
+        .where(ListingImage.image_url.like("/images/cat-%"))
+    ).scalars().all()
+    for image in placeholder_images:
+        listing = db.get(AuctionListing, image.listing_id)
+        if listing is None:
+            continue
+        category = db.get(Category, listing.category_id)
+        category_slug = category.slug if category else ""
+        image_url = product_gallery(
+            listing.title,
+            category_slug,
+            CATEGORY_IMAGES.get(category_slug, "/images/auction-hero-lot.png"),
+            size=1,
+        )[0]
+        if image.image_url != image_url:
+            image.image_url = image_url
             count += 1
 
     # Keep the seeded auction floor alive: sessions created by an earlier run may
@@ -996,20 +1160,30 @@ def seed_shopping_products(db: Session) -> int:
         elif product.seller_profile_id != expected_seller_id:
             product.seller_profile_id = expected_seller_id
             changed += 1
-        gallery_urls = [image_url, "/images/collection-accessories.png", "/images/hero-editorial.png"]
-        existing_orders = set(db.execute(
-            select(RecommerceProductImage.sort_order).where(RecommerceProductImage.product_id == product.id)
-        ).scalars().all())
+        gallery_urls = product_gallery(title, category_slug, image_url)
+        existing_images = {
+            image.sort_order: image
+            for image in db.execute(
+                select(RecommerceProductImage).where(
+                    RecommerceProductImage.product_id == product.id
+                )
+            ).scalars().all()
+        }
         for sort_order, gallery_url in enumerate(gallery_urls):
-            if sort_order in existing_orders:
-                continue
-            db.add(RecommerceProductImage(
-                product_id=product.id,
-                image_url=gallery_url,
-                alt_text=f"{title} · ảnh {sort_order + 1}",
-                sort_order=sort_order,
-            ))
-            changed += 1
+            alt_text = f"{title} · ảnh {sort_order + 1}"
+            image = existing_images.get(sort_order)
+            if image is None:
+                db.add(RecommerceProductImage(
+                    product_id=product.id,
+                    image_url=gallery_url,
+                    alt_text=alt_text,
+                    sort_order=sort_order,
+                ))
+                changed += 1
+            elif image.image_url != gallery_url or image.alt_text != alt_text:
+                image.image_url = gallery_url
+                image.alt_text = alt_text
+                changed += 1
     # Expand every category to 20 products so the demo catalog has 200 re-commerce items.
     category_images = {
         "trang-suc-tai-che": "/images/cat-jewelry.jpg",
@@ -1088,8 +1262,9 @@ def seed_shopping_products(db: Session) -> int:
             )
             db.add(product)
             db.flush()
+            edition_offset = 1 if title.endswith(" · Bản tuyển chọn") else 0
             for sort_order, gallery_url in enumerate(
-                [image_url, "/images/collection-accessories.png", "/images/hero-editorial.png"]
+                product_gallery(title, cat_slug, image_url, offset=edition_offset)
             ):
                 db.add(RecommerceProductImage(
                     product_id=product.id,
@@ -1099,6 +1274,43 @@ def seed_shopping_products(db: Session) -> int:
                 ))
             current_count += 1
             changed += 1
+    # Refresh galleries for products created by earlier seeds. Real photos are
+    # keyed by title, so this also updates rows that already exist.
+    for product in db.execute(select(RecommerceProduct)).scalars().all():
+        if not (product.slug.endswith("-demo") or re.search(r"-sp-\d{4}$", product.slug)):
+            continue
+        category = db.get(Category, product.category_id)
+        category_slug = category.slug if category else ""
+        gallery_urls = product_gallery(
+            product.title,
+            category_slug,
+            CATEGORY_IMAGES.get(category_slug, "/images/cat-fashion.jpg"),
+            offset=1 if product.title.endswith(" · Bản tuyển chọn") else 0,
+        )
+        images = {
+            image.sort_order: image
+            for image in db.execute(
+                select(RecommerceProductImage).where(
+                    RecommerceProductImage.product_id == product.id
+                )
+            ).scalars().all()
+        }
+        for sort_order, gallery_url in enumerate(gallery_urls):
+            alt_text = f"{product.title} · ảnh {sort_order + 1}"
+            image = images.get(sort_order)
+            if image is None:
+                db.add(RecommerceProductImage(
+                    product_id=product.id,
+                    image_url=gallery_url,
+                    alt_text=alt_text,
+                    sort_order=sort_order,
+                ))
+                changed += 1
+            elif image.image_url != gallery_url or image.alt_text != alt_text:
+                image.image_url = gallery_url
+                image.alt_text = alt_text
+                changed += 1
+
     return prerequisite_changes + changed
 
 

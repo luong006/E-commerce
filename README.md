@@ -48,10 +48,13 @@ Create disposable demo catalog and auction-room records after migrations:
 cd apps/api
 source .venv/bin/activate
 alembic upgrade head
+python scripts/fetch_product_images.py   # optional: refresh real product photos
 python scripts/seed_demo.py
 ```
 
 The seed is idempotent. On an empty database it creates **200 Blindbox products/SKUs across 10 categories**, **200 auction listings/sessions** (each with an inspection image), **5 sequential auction rooms with 4 lots each**, **200 re-commerce products with 600 gallery images and at least one purchase-linked review each**, and **5 editorial journal posts with seeded comments**. Wallet balances and session passes are created on demand per user. It is intended for local or coursework/demo databases; do not run it as an automatic production migration.
+
+`scripts/fetch_product_images.py` downloads three real, query-matched photos for each of the 100 base catalog items into `apps/web/public/images/products/`, then writes `product_image_manifest.json` for the seed. Sources are Pexels (Pexels License) with Wikimedia Commons (CC0 / public domain / CC BY / CC BY-SA) as fallback; attribution is generated in `apps/web/public/images/products/credits.html`. The seed reuses those photos for shopping products, Blindbox cards and auction lots, rotating the gallery between the two catalog editions.
 
 Auction rooms advance through the shared room processor on every room read, so the 5-second callouts and 10–15-second countdowns work even when the background scheduler is off. Set `AUCTION_SCHEDULER_ENABLED=true` on a long-running API process to also advance rooms when nobody is viewing them.
 
