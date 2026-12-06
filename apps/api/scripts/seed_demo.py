@@ -25,7 +25,7 @@ from app.db.models.blindbox import (
     Category,
     ShopInventory,
 )
-from app.db.models.identity import SellerProfile, User
+from app.db.models.identity import Role, SellerProfile, User, UserRole
 from app.db.models.marketplace import (
     AuctionRoom,
     AuctionRoomLot,
@@ -35,8 +35,14 @@ from app.db.models.marketplace import (
     RecommerceProductImage,
     RecommerceReview,
 )
-from app.db.models.storefront import JournalComment, JournalPost
+from app.db.models.storefront import (
+    JournalComment,
+    JournalPost,
+    JournalPostLike,
+    JournalSubscription,
+)
 from app.db.session import get_engine
+from app.identity.auth import hash_password
 
 
 LEGACY_CATEGORY_SLUGS = (
@@ -1550,6 +1556,7 @@ def seed_journal(db: Session) -> int:
                 body=body,
                 image_url=image_url,
                 status="published",
+                view_count=5,
                 published_at=datetime.now(timezone.utc),
             ))
             count += 1
@@ -1562,9 +1569,91 @@ def seed_journal(db: Session) -> int:
             if existing.published_at is None:
                 existing.published_at = datetime.now(timezone.utc)
                 changed = True
+            if (existing.view_count or 0) < 5:
+                existing.view_count = 5
+                changed = True
             if changed:
                 count += 1
     return count
+
+
+JOURNAL_READERS = [
+    ("seed.reader.an@example.test", "An Nhiên"),
+    ("seed.reader.binh@example.test", "Bảo Bình"),
+    ("seed.reader.chi@example.test", "Chi Mai"),
+    ("seed.reader.dung@example.test", "Duy Dũng"),
+    ("seed.reader.em@example.test", "Emmy"),
+]
+
+STAFF_ACCOUNTS = [
+    ("admin@hype2hand.test", "Quản trị H²H", "Admin@12345", "ADMIN", "Hype2Hand administrator"),
+    ("operator@hype2hand.test", "Vận hành H²H", "Operator@12345", "SHOP_OPERATOR", "Blindbox shop operator"),
+    ("moderator@hype2hand.test", "Kiểm duyệt H²H", "Moderator@12345", "MODERATOR", "Marketplace moderator"),
+]
+
+
+def seed_journal_engagement(db: Session) -> int:
+    """Give every published post at least 5 likes and 5 views, plus 5 subscribers."""
+    posts = db.execute(
+        select(JournalPost).where(JournalPost.status == "published")
+    ).scalars().all()
+    readers = [upsert_user(db, email, name) for email, name in JOURNAL_READERS]
+    changes = 0
+
+    for post in posts:
+        if (post.view_count or 0) < 5:
+            post.view_count = 5
+            changes += 1
+        for reader in readers:
+            existing = db.execute(
+                select(JournalPostLike).where(
+                    JournalPostLike.post_id == post.id,
+                    JournalPostLike.user_id == reader.id,
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                db.add(JournalPostLike(post_id=post.id, user_id=reader.id))
+                changes += 1
+
+    for reader in readers:
+        existing = db.execute(
+            select(JournalSubscription).where(JournalSubscription.user_id == reader.id)
+        ).scalar_one_or_none()
+        if existing is None:
+            db.add(JournalSubscription(user_id=reader.id))
+            changes += 1
+
+    if changes:
+        db.flush()
+    return changes
+
+
+def seed_staff_accounts(db: Session) -> int:
+    """Seed demo back-office accounts and their roles (coursework only)."""
+    changes = 0
+    for email, name, password, role_code, role_name in STAFF_ACCOUNTS:
+        user = upsert_user(db, email, name)
+        if user.password_hash is None:
+            user.password_hash = hash_password(password)
+            changes += 1
+        role = db.execute(select(Role).where(Role.code == role_code)).scalar_one_or_none()
+        if role is None:
+            role = Role(code=role_code, name=role_name)
+            db.add(role)
+            db.flush()
+            changes += 1
+        link = db.execute(
+            select(UserRole).where(
+                UserRole.user_id == user.id,
+                UserRole.role_id == role.id,
+            )
+        ).scalar_one_or_none()
+        if link is None:
+            db.add(UserRole(user_id=user.id, role_id=role.id))
+            changes += 1
+    if changes:
+        db.flush()
+    return changes
 
 
 def seed_reviews(db: Session) -> int:
@@ -1688,10 +1777,12 @@ def main() -> None:
         shopping_count = seed_shopping_products(db)
         room_count = seed_auction_rooms(db)
         journal_count = seed_journal(db)
+        engagement_count = seed_journal_engagement(db)
         review_count = seed_reviews(db)
         comment_count = seed_journal_comments(db)
+        staff_count = seed_staff_accounts(db)
         db.commit()
-    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}, shopping_changes={shopping_count}, room_changes={room_count}, journal_changes={journal_count}, review_changes={review_count}, comment_changes={comment_count}")
+    print(f"demo seed complete: blindbox_changes={blindbox_count}, auction_changes={auction_count}, shopping_changes={shopping_count}, room_changes={room_count}, journal_changes={journal_count}, engagement_changes={engagement_count}, review_changes={review_count}, comment_changes={comment_count}, staff_changes={staff_count}")
 
 
 if __name__ == "__main__":

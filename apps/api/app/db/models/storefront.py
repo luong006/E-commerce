@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -31,7 +32,28 @@ class JournalPost(UUIDPrimaryKey, Timestamped, Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     image_url: Mapped[str | None] = mapped_column(String(700))
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="published", server_default="published")
+    view_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class JournalPostLike(UUIDPrimaryKey, CreatedAt, Base):
+    __tablename__ = "journal_post_likes"
+    __table_args__ = (
+        UniqueConstraint("post_id", "user_id", name="uq_journal_post_likes_post_user"),
+        Index("ix_journal_post_likes_post_created", "post_id", "created_at"),
+    )
+
+    post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("journal_posts.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+
+class JournalSubscription(UUIDPrimaryKey, CreatedAt, Base):
+    __tablename__ = "journal_subscriptions"
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_journal_subscriptions_user"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
 
 
 class JournalComment(UUIDPrimaryKey, CreatedAt, Base):

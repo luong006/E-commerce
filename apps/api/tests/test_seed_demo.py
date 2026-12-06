@@ -12,19 +12,23 @@ from app.db.models.blindbox import (
     Category,
     ShopInventory,
 )
-from app.db.models.identity import SellerProfile
+from app.db.models.identity import Role, SellerProfile, UserRole
 from app.db.models.marketplace import (
     AuctionRoom,
     AuctionRoomLot,
     RecommerceProduct,
     RecommerceProductImage,
 )
+from app.db.models.storefront import JournalPost, JournalPostLike, JournalSubscription
 from scripts.seed_demo import (
     CATALOG_DATA,
     seed_auction_rooms,
     seed_auctions,
     seed_blindboxes,
+    seed_journal,
+    seed_journal_engagement,
     seed_shopping_products,
+    seed_staff_accounts,
 )
 
 
@@ -192,3 +196,31 @@ def test_seed_shopping_products(db):
         gallery = db.execute(select(RecommerceProductImage).where(RecommerceProductImage.product_id == product.id)).scalars().all()
         assert len(gallery) == 3
     assert set(products_by_category.values()) == {20}
+
+
+def test_journal_engagement_and_staff_seed_are_idempotent(db):
+    seed_journal(db)
+    db.commit()
+
+    first_engagement = seed_journal_engagement(db)
+    db.commit()
+    assert first_engagement >= 30
+
+    assert seed_journal_engagement(db) == 0
+    db.commit()
+
+    posts = db.execute(select(JournalPost)).scalars().all()
+    assert len(posts) == 5
+    assert all((post.view_count or 0) >= 5 for post in posts)
+    assert len(db.execute(select(JournalPostLike)).scalars().all()) == 25
+    assert len(db.execute(select(JournalSubscription)).scalars().all()) == 5
+
+    first_staff = seed_staff_accounts(db)
+    db.commit()
+    assert first_staff >= 3
+    assert seed_staff_accounts(db) == 0
+    db.commit()
+
+    roles = {role.code for role in db.execute(select(Role)).scalars().all()}
+    assert {"ADMIN", "SHOP_OPERATOR", "MODERATOR"} <= roles
+    assert len(db.execute(select(UserRole)).scalars().all()) == 3

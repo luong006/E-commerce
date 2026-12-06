@@ -42,7 +42,15 @@ from app.db.models.operations import (
     SupportCase,
     SupportMessage,
 )
-from app.db.models.storefront import JournalComment, JournalPost, SessionPass, UserWallet, WalletTransaction
+from app.db.models.storefront import (
+    JournalComment,
+    JournalPost,
+    JournalPostLike,
+    JournalSubscription,
+    SessionPass,
+    UserWallet,
+    WalletTransaction,
+)
 
 __all__ = [
     "Address", "AuditEvent", "AuthSession", "AuctionListing", "AuctionOrder",
@@ -56,5 +64,6 @@ __all__ = [
     "RecommerceCartItem", "RecommerceOrder", "RecommerceOrderItem", "RecommerceReview",
     "AuctionRoom", "AuctionRoomLot", "AuctionRoomParticipant", "AuctionRoomDepositEvent",
     "AuctionRoomCalloutEvent",
-    "JournalPost", "JournalComment", "SessionPass", "UserWallet", "WalletTransaction",
+    "JournalPost", "JournalComment", "JournalPostLike", "JournalSubscription",
+    "SessionPass", "UserWallet", "WalletTransaction",
 ]

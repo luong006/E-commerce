@@ -589,6 +589,22 @@ export interface JournalPost {
   image_url: string | null;
   published_at: string | null;
   comment_count?: number;
+  like_count?: number;
+  view_count?: number;
+}
+
+export interface JournalLikeResponse {
+  liked: boolean;
+  like_count: number;
+}
+
+export interface JournalViewResponse {
+  view_count: number;
+}
+
+export interface JournalSubscriptionResponse {
+  subscribed: boolean;
+  subscriber_count: number;
 }
 
 export interface JournalComment {

@@ -668,6 +668,48 @@ export function createJournalComment(token: string, postId: string, body: string
   );
 }
 
+export function toggleJournalLike(token: string, postId: string) {
+  return apiRequest<{ liked: boolean; like_count: number }>(
+    `/api/v1/journal/${encodeURIComponent(postId)}/like`,
+    { method: "POST", token },
+  );
+}
+
+export function recordJournalView(postId: string) {
+  return apiRequest<{ view_count: number }>(
+    `/api/v1/journal/${encodeURIComponent(postId)}/view`,
+    { method: "POST" },
+  );
+}
+
+export function getJournalLikes(token: string) {
+  return apiRequest<{ post_ids: string[] }>("/api/v1/journal/liked", {
+    token,
+    cache: "no-store",
+  });
+}
+
+export function getJournalSubscription(token: string) {
+  return apiRequest<{ subscribed: boolean; subscriber_count: number }>(
+    "/api/v1/journal/subscription",
+    { token, cache: "no-store" },
+  );
+}
+
+export function subscribeJournal(token: string) {
+  return apiRequest<{ subscribed: boolean; subscriber_count: number }>(
+    "/api/v1/journal/subscribe",
+    { method: "POST", token },
+  );
+}
+
+export function unsubscribeJournal(token: string) {
+  return apiRequest<{ subscribed: boolean; subscriber_count: number }>(
+    "/api/v1/journal/subscribe",
+    { method: "DELETE", token },
+  );
+}
+
 export function getWallet(token: string, signal?: AbortSignal) {
   return apiRequest<WalletSummary>("/api/v1/wallet", {
     token,
