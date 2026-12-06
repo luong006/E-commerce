@@ -100,14 +100,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     const stored = getStoredToken()
+    // Clear the local session first so the UI logs out instantly even when the
+    // network is slow or offline, then revoke the token on the server.
+    setStoredToken("")
+    setToken("")
+    setUser(null)
     try {
       if (stored) await logoutAccount(stored)
     } catch {
       // Ignore network errors on logout.
     }
-    setStoredToken("")
-    setToken("")
-    setUser(null)
   }, [])
 
   const value = useMemo(

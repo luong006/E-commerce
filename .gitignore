@@ -46,3 +46,8 @@ Thumbs.db
 # Local attachment image, never commit
 /apps/web/image.png
 apps/Hype2Hand Re-commerce.zip
+
+# Report deliverables are kept locally and uploaded to Overleaf only
+/bao-cao-3.2-3.3/
+/main.pdf
+/agent.md
